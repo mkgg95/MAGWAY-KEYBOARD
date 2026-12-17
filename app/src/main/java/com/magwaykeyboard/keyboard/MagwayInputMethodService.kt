@@ -1,0 +1,216 @@
+package com.magwaykeyboard.keyboard
+
+import android.inputmethodservice.InputMethodService
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.magwaykeyboard.MagwayKeyboardApp
+import com.magwaykeyboard.settings.KeyboardSettings
+import com.magwaykeyboard.theme.ThemePresets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * Native Android InputMethodService for မကွေးကီးဘုတ် (MAGWAY KEYBOARD).
+ *
+ * Implements LifecycleOwner, ViewModelStoreOwner, and SavedStateRegistryOwner so
+ * Jetpack Compose renders reliably inside the system IME window across all Android apps.
+ */
+class MagwayInputMethodService :
+    InputMethodService(),
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val store = ViewModelStore()
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val viewModelStore: ViewModelStore get() = store
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateRegistryController.savedStateRegistry
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private lateinit var controller: KeyboardController
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateRegistryController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+
+        val app = application as MagwayKeyboardApp
+        val target = ImsInputTarget(
+            inputConnectionProvider = { currentInputConnection },
+            editorInfoProvider = { currentInputEditorInfo },
+            defaultActionSender = { sendDefaultEditorAction(true) }
+        )
+        controller = KeyboardController(
+            context = this,
+            scope = serviceScope,
+            settingsRepository = app.settingsRepository,
+            suggestionEngine = app.suggestionEngine,
+            clipboardRepository = app.clipboardRepository,
+            inputTarget = target
+        )
+    }
+
+    override fun onCreateInputView(): View {
+        attachTreeOwnersToWindowDecor()
+        val app = application as MagwayKeyboardApp
+
+        return ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@MagwayInputMethodService)
+            setViewTreeViewModelStoreOwner(this@MagwayInputMethodService)
+            setViewTreeSavedStateRegistryOwner(this@MagwayInputMethodService)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+
+            setContent {
+                val activeTheme by app.themeRepository.activeThemeFlow.collectAsState(
+                    initial = ThemePresets.all.first()
+                )
+                val settings by app.settingsRepository.settingsFlow.collectAsState(
+                    initial = KeyboardSettings()
+                )
+                val clipboardEntries by app.clipboardRepository.recentEntriesFlow.collectAsState(
+                    initial = emptyList()
+                )
+                val uiState by controller.uiState.collectAsState()
+
+                MagwayKeyboardView(
+                    theme = activeTheme,
+                    uiState = uiState,
+                    settings = settings,
+                    clipboardEntries = clipboardEntries,
+                    onKeyPressed = controller::onKeyPressed,
+                    onBackspaceRepeat = controller::handleBackspaceRepeat,
+                    onSuggestionClick = controller::commitSuggestion,
+                    onEmojiClick = controller::commitEmoji,
+                    onSelectLanguage = controller::selectLanguage,
+                    onTogglePanel = controller::togglePanel,
+                    onCursorLeft = controller::onCursorLeft,
+                    onCursorRight = controller::onCursorRight,
+                    onSelectAll = controller::onSelectAll,
+                    onCopy = controller::onCopy,
+                    onCut = controller::onCut,
+                    onPasteSystem = controller::onPasteFromSystem,
+                    onPasteClipboardItem = controller::pasteClipboardItem,
+                    onDeleteClipboardItem = { id ->
+                        serviceScope.launch { app.clipboardRepository.deleteEntry(id) }
+                    },
+                    onTogglePinClipboardItem = { id, pinned ->
+                        serviceScope.launch { app.clipboardRepository.togglePinned(id, pinned) }
+                    },
+                    onClearClipboard = {
+                        serviceScope.launch { app.clipboardRepository.clearAll() }
+                    },
+                    onEnableClipboard = {
+                        serviceScope.launch { app.settingsRepository.setClipboardHistoryEnabled(true) }
+                    },
+                    onToggleMyanmarDigits = controller::toggleMyanmarDigits,
+                    onSpaceLongPress = controller::showInputMethodPicker,
+                    onOpenThemes = { controller.openAppScreen("themes") },
+                    onOpenSettings = { controller.openAppScreen("settings") }
+                )
+            }
+        }
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        if (::controller.isInitialized) {
+            controller.onStartInput(attribute)
+        }
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        attachTreeOwnersToWindowDecor()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        if (::controller.isInitialized) {
+            controller.onStartInput(info)
+        }
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        attachTreeOwnersToWindowDecor()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+    }
+
+    override fun onWindowHidden() {
+        super.onWindowHidden()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart,
+            oldSelEnd,
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd
+        )
+        if (::controller.isInitialized && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            controller.onSelectionUpdated()
+        }
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean {
+        // Keep host app text fields visible in both portrait and normal landscape
+        return false
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
+        serviceScope.cancel()
+    }
+
+    private fun attachTreeOwnersToWindowDecor() {
+        val decor = window?.window?.decorView ?: return
+        decor.setViewTreeLifecycleOwner(this)
+        decor.setViewTreeViewModelStoreOwner(this)
+        decor.setViewTreeSavedStateRegistryOwner(this)
+    }
+}

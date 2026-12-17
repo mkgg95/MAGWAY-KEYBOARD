@@ -1,0 +1,6 @@
+{
+  "name": "မကွေးကီးဘုတ်",
+  "description": "မကွေးကီးဘုတ် (MAGWAY KEYBOARD) — Android Native Myanmar Unicode Keyboard with Zawgyi conversion, smart suggestions, and 3D Liquid Glass themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

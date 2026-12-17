@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">မကွေးကီးဘုတ်</string>
+    <string name="app_name_en">MAGWAY KEYBOARD</string>
+    <string name="ime_service_label">မကွေးကီးဘုတ်</string>
+    <string name="ime_subtype_myanmar">မြန်မာ (Unicode)</string>
+    <string name="ime_subtype_english">English (US)</string>
+    <string name="ime_subtype_thai">ไทย (Thai)</string>
+    <string name="ime_subtype_malay">Bahasa Melayu</string>
+    <string name="ime_subtype_indonesian">Bahasa Indonesia</string>
+    <string name="ime_subtype_hindi">हिन्दी (Hindi)</string>
+    <string name="ime_subtype_arabic">العربية (Arabic)</string>
+    <string name="ime_subtype_korean">한국어 (Korean)</string>
+    <string name="ime_subtype_japanese">日本語 (Kana)</string>
+</resources>
