@@ -8,37 +8,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val MagwayDarkColorScheme = darkColorScheme(
-    primary = LiquidCyan,
-    onPrimary = Color(0xFF04131E),
-    primaryContainer = LiquidCyanContainer,
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = WarmGold,
-    onSecondary = Color(0xFF1F1200),
-    tertiary = EmeraldMint,
-    background = ObsidianBg,
-    onBackground = SlateText,
-    surface = ObsidianSurface,
-    onSurface = SlateText,
-    surfaceVariant = ObsidianSurfaceVariant,
-    onSurfaceVariant = SlateMuted,
-    outline = GlassBorder
+    primary = DarkPrimary,
+    onPrimary = Color(0xFF041826),
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
+    secondary = DarkSecondary,
+    onSecondary = Color(0xFF04241F),
+    tertiary = StatusSuccess,
+    background = DarkBackground,
+    onBackground = DarkTextPrimary,
+    surface = DarkSurface,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = DarkSurfaceContainer,
+    onSurfaceVariant = DarkTextSecondary,
+    surfaceContainerLow = DarkSurface,
+    surfaceContainer = DarkSurfaceContainer,
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    outline = DarkOutline,
+    error = StatusError,
+    onError = Color.White
 )
 
 private val MagwayLightColorScheme = lightColorScheme(
     primary = LightPrimary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0F2FE),
-    onPrimaryContainer = Color(0xFF082F49),
-    secondary = WarmGold,
+    primaryContainer = LightPrimaryContainer,
+    onPrimaryContainer = LightOnPrimaryContainer,
+    secondary = LightSecondary,
     onSecondary = Color.White,
-    tertiary = EmeraldMint,
-    background = LightBg,
-    onBackground = LightText,
+    tertiary = StatusSuccess,
+    background = LightBackground,
+    onBackground = LightTextPrimary,
     surface = LightSurface,
-    onSurface = LightText,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0x220F172A)
+    onSurface = LightTextPrimary,
+    surfaceVariant = LightSurfaceContainer,
+    onSurfaceVariant = LightTextSecondary,
+    surfaceContainerLow = LightSurface,
+    surfaceContainer = LightSurfaceContainer,
+    surfaceContainerHigh = LightSurfaceContainerHigh,
+    outline = LightOutline,
+    error = StatusError,
+    onError = Color.White
 )
 
 @Composable

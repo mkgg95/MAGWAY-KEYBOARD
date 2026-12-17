@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,15 +58,20 @@ import com.magwaykeyboard.keyboard.KeyboardLanguage
 import com.magwaykeyboard.keyboard.MagwayKeyboardView
 import com.magwaykeyboard.settings.KeyboardSettings
 import com.magwaykeyboard.theme.KeyboardTheme
-import com.magwaykeyboard.ui.components.GlassCard
+import com.magwaykeyboard.ui.components.HeroGlassSurface
+import com.magwaykeyboard.ui.components.ProductSurfaceCard
 import com.magwaykeyboard.ui.components.Secondary3DButton
-import com.magwaykeyboard.ui.components.StatusPill
+import com.magwaykeyboard.ui.components.StatusBadge
+import com.magwaykeyboard.ui.components.StatusTone
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun KeyboardPreviewScreen(
     activeTheme: KeyboardTheme,
     settings: KeyboardSettings,
+    onHeightChange: (Float) -> Unit,
+    onToggleNumberRow: (Boolean) -> Unit,
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -179,12 +187,22 @@ fun KeyboardPreviewScreen(
         ) {
             item {
                 Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    Text(
-                        text = "ကီးဘုတ် စမ်းသပ်ရိုက်ကြည့်ရန်",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ကီးဘုတ် စမ်းသပ်ရန်",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        StatusBadge(
+                            tone = StatusTone.SUCCESS,
+                            text = "${uiState.activeLanguage.nativeName} • Unicode"
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = previewTextValue,
                         onValueChange = { previewTextValue = it },
@@ -192,23 +210,23 @@ fun KeyboardPreviewScreen(
                         trailingIcon = {
                             if (previewTextValue.text.isNotEmpty()) {
                                 IconButton(onClick = { previewTextValue = TextFieldValue("") }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "Clear text")
+                                    Icon(Icons.Rounded.Clear, contentDescription = "စာသားရှင်းရန်")
                                 }
                             }
                         },
-                        minLines = 3,
-                        maxLines = 5,
+                        minLines = 2,
+                        maxLines = 4,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("preview_text_field"),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(14.dp)
                     )
                 }
             }
 
+            // Quick Multi-Language Switcher Bar
             item {
                 Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    // Quick Multi-Language Switcher Bar
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -226,10 +244,11 @@ fun KeyboardPreviewScreen(
                             val isSelected = uiState.activeLanguage == lang
                             Row(
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainer
                                     )
                                     .border(
                                         width = 1.dp,
@@ -237,7 +256,7 @@ fun KeyboardPreviewScreen(
                                         shape = CircleShape
                                     )
                                     .clickable { previewController.selectLanguage(lang) }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -251,14 +270,10 @@ fun KeyboardPreviewScreen(
                 }
             }
 
+            // Quick Height / Number Row Adjustment + Unicode Codepoints Inspector
             item {
                 Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    val text = previewTextValue.text
-                    val hexSummary = text.takeLast(12).map { ch ->
-                        "U+${ch.code.toString(16).uppercase().padStart(4, '0')}"
-                    }.joinToString(" ")
-
-                    GlassCard {
+                    HeroGlassSurface(contentPadding = PaddingValues(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -269,27 +284,61 @@ fun KeyboardPreviewScreen(
                                     imageVector = Icons.Rounded.Verified,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Unicode Codepoints Inspector",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "Unicode Codepoints & Quick Tuning",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            StatusPill(
-                                isPositive = true,
-                                text = "${uiState.activeLanguage.nativeName} • Unicode"
+                            Text(
+                                text = "${settings.keyboardHeightDp.roundToInt()}dp",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val text = previewTextValue.text
+                        val hexSummary = text.takeLast(10).map { ch ->
+                            "U+${ch.code.toString(16).uppercase().padStart(4, '0')}"
+                        }.joinToString(" ")
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (hexSummary.isEmpty()) "Codepoints: —" else "နောက်ဆုံး Codepoints: $hexSummary",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = if (hexSummary.isEmpty()) "Codepoints: —" else hexSummary,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Slider(
+                            value = settings.keyboardHeightDp.coerceIn(215f, 325f),
+                            onValueChange = onHeightChange,
+                            valueRange = 215f..325f
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "အပေါ်ဆုံး ဂဏန်းတန်း (Number Row)",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Switch(
+                                checked = settings.numberRowEnabled,
+                                onCheckedChange = onToggleNumberRow
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column(modifier = Modifier.widthIn(max = 600.dp)) {
+                    ProductSurfaceCard(contentPadding = PaddingValues(12.dp)) {
                         Secondary3DButton(
                             onClick = { useEmbeddedTestKeyboard = !useEmbeddedTestKeyboard },
                             modifier = Modifier.fillMaxWidth()
@@ -339,6 +388,7 @@ fun KeyboardPreviewScreen(
                     scope.launch { app.settingsRepository.setClipboardHistoryEnabled(true) }
                 },
                 onToggleMyanmarDigits = previewController::toggleMyanmarDigits,
+                onToggleFavoriteEmoji = previewController::toggleFavoriteEmoji,
                 onSpaceLongPress = previewController::showInputMethodPicker,
                 onOpenThemes = onOpenThemes,
                 onOpenSettings = onOpenSettings,

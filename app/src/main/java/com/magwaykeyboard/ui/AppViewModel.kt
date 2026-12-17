@@ -9,6 +9,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.magwaykeyboard.MagwayKeyboardApp
+import com.magwaykeyboard.data.BackupManager
 import com.magwaykeyboard.data.ClipboardEntryEntity
 import com.magwaykeyboard.data.PersonalWordEntity
 import com.magwaykeyboard.keyboard.MagwayInputMethodService
@@ -20,8 +21,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ImeStatus(
     val isEnabledInSettings: Boolean = false,
@@ -91,6 +94,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         themeRepository.applyTheme(themeId)
     }
 
+    fun toggleFavoriteTheme(themeId: String) = viewModelScope.launch {
+        settingsRepository.toggleFavoriteTheme(themeId)
+    }
+
     fun saveAndApplyCustomTheme(theme: KeyboardTheme, onSaved: (KeyboardTheme) -> Unit = {}) = viewModelScope.launch {
         val saved = themeRepository.saveCustomTheme(theme)
         themeRepository.applyTheme(saved.id)
@@ -129,8 +136,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         clipboardRepository.clearAll()
     }
 
+    fun clearClipboardUnpinned() = viewModelScope.launch {
+        clipboardRepository.clearUnpinned()
+    }
+
+    fun togglePinClipboardItem(id: Int, currentlyPinned: Boolean) = viewModelScope.launch {
+        clipboardRepository.togglePinned(id, currentlyPinned)
+    }
+
+    fun deleteClipboardItem(id: Int) = viewModelScope.launch {
+        clipboardRepository.deleteEntry(id)
+    }
+
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setSoundEnabled(enabled)
+    }
+
+    fun setSoundVolume(volume: Float) = viewModelScope.launch {
+        settingsRepository.setSoundVolume(volume)
     }
 
     fun setVibrationEnabled(enabled: Boolean) = viewModelScope.launch {
@@ -153,6 +176,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setFontSizeSp(sizeSp)
     }
 
+    fun setKeyCornerRadiusDp(radiusDp: Float) = viewModelScope.launch {
+        settingsRepository.setKeyCornerRadiusDp(radiusDp)
+    }
+
+    fun setKeySpacingDp(spacingDp: Float) = viewModelScope.launch {
+        settingsRepository.setKeySpacingDp(spacingDp)
+    }
+
+    fun setSecondaryLabelSizeSp(sizeSp: Float) = viewModelScope.launch {
+        settingsRepository.setSecondaryLabelSizeSp(sizeSp)
+    }
+
+    fun setNumberRowEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setNumberRowEnabled(enabled)
+    }
+
+    fun setKeyPopupEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setKeyPopupEnabled(enabled)
+    }
+
+    fun setSecondaryLabelsEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setSecondaryLabelsEnabled(enabled)
+    }
+
+    fun setLongPressDurationMs(durationMs: Int) = viewModelScope.launch {
+        settingsRepository.setLongPressDurationMs(durationMs)
+    }
+
+    fun setAutoCapitalizationEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setAutoCapitalizationEnabled(enabled)
+    }
+
+    fun setDoubleSpacePeriodEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setDoubleSpacePeriodEnabled(enabled)
+    }
+
     fun setSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setSuggestionsEnabled(enabled)
     }
@@ -161,8 +220,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setAutoCorrectEnabled(enabled)
     }
 
+    fun setEmojiSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setEmojiSuggestionsEnabled(enabled)
+    }
+
     fun setClipboardHistoryEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setClipboardHistoryEnabled(enabled)
+    }
+
+    fun setDefaultMyanmarDigits(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setDefaultMyanmarDigits(enabled)
+    }
+
+    fun setDefaultEmojiSkinTone(skinTone: String) = viewModelScope.launch {
+        settingsRepository.setDefaultEmojiSkinTone(skinTone)
+    }
+
+    fun clearRecentEmojis() = viewModelScope.launch {
+        settingsRepository.clearRecentEmojis()
     }
 
     fun setLanguageEnabled(code: String, enabled: Boolean) = viewModelScope.launch {
@@ -175,5 +250,73 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setJapaneseKatakana(katakana: Boolean) = viewModelScope.launch {
         settingsRepository.setJapaneseKatakana(katakana)
+    }
+
+    fun setHighContrastMode(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setHighContrastMode(enabled)
+    }
+
+    fun setReducedMotion(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setReducedMotion(enabled)
+    }
+
+    fun resetTypingSettings() = viewModelScope.launch {
+        settingsRepository.resetTypingSettings()
+    }
+
+    fun resetAppearanceSettings() = viewModelScope.launch {
+        settingsRepository.resetAppearanceSettings()
+    }
+
+    fun resetAllSettings() = viewModelScope.launch {
+        settingsRepository.resetAllSettings()
+    }
+
+    fun exportBackupToUri(uri: Uri, onResult: (Result<Int>) -> Unit) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val settings = settingsRepository.settingsFlow.first()
+                val words = personalDictionary.loadAllOnce()
+                val customThemes = themeRepository.customThemesFlow.first()
+                val json = BackupManager.serializeToJson(settings, words, customThemes)
+                val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                    ?: error("Cannot open destination file")
+                stream.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+                words.size + customThemes.size
+            }
+        }
+        onResult(result)
+    }
+
+    fun importBackupFromUri(uri: Uri, onResult: (Result<Int>) -> Unit) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = getApplication<Application>().contentResolver.openInputStream(uri)
+                    ?: error("Cannot open backup file")
+                val json = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val payload = BackupManager.parseFromJson(json).getOrThrow()
+
+                settingsRepository.applySettingsSnapshot(payload.settings)
+
+                val existingWords = personalDictionary.loadAllOnce().map { it.word }.toSet()
+                var addedCount = 0
+                payload.personalWords.forEach { w ->
+                    if (!existingWords.contains(w.word)) {
+                        personalDictionary.addWord(w.word, w.shortcut)
+                        addedCount++
+                    }
+                }
+                payload.customThemes.forEach { theme ->
+                    themeRepository.saveCustomTheme(theme)
+                    addedCount++
+                }
+                suggestionEngine.refreshPersonalWords()
+                addedCount
+            }
+        }
+        onResult(result)
     }
 }

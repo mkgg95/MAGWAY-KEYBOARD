@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,6 +103,7 @@ fun MagwayKeyboardView(
     onBackspaceRepeat: () -> Unit,
     onSuggestionClick: (String) -> Unit,
     onEmojiClick: (String) -> Unit,
+    onToggleFavoriteEmoji: (String) -> Unit = {},
     onSelectLanguage: (KeyboardLanguage) -> Unit,
     onTogglePanel: (ActivePanel) -> Unit,
     onCursorLeft: () -> Unit,
@@ -195,6 +197,7 @@ fun MagwayKeyboardView(
                         uiState.useMyanmarDigits,
                         showLangSwitch,
                         settings.japaneseKatakana,
+                        settings.numberRowEnabled,
                         uiState.activeLanguage
                     ) {
                         KeyboardLayout.rowsFor(
@@ -203,7 +206,8 @@ fun MagwayKeyboardView(
                             useMyanmarDigits = uiState.useMyanmarDigits,
                             showLanguageSwitch = showLangSwitch,
                             japaneseKatakana = settings.japaneseKatakana,
-                            activeLanguageLabel = uiState.activeLanguage.nativeName
+                            activeLanguageLabel = uiState.activeLanguage.nativeName,
+                            numberRowEnabled = settings.numberRowEnabled
                         )
                     }
 
@@ -265,6 +269,7 @@ fun MagwayKeyboardView(
                                             key = key,
                                             theme = theme,
                                             uiState = uiState,
+                                            settings = settings,
                                             modifier = Modifier
                                                 .weight(key.weight)
                                                 .fillMaxHeight(),
@@ -284,8 +289,11 @@ fun MagwayKeyboardView(
                     EmojiPickerPanel(
                         theme = theme,
                         recentEmojis = settings.recentEmojis,
+                        favoriteEmojis = settings.favoriteEmojis,
+                        skinTone = settings.defaultEmojiSkinTone,
                         heightDp = bodyHeight,
                         onEmojiClick = onEmojiClick,
+                        onToggleFavoriteEmoji = onToggleFavoriteEmoji,
                         onBackspace = { onKeyPressed(KeyModel("Del", type = KeyType.BACKSPACE), null) },
                         onClose = { onTogglePanel(ActivePanel.KEYS) }
                     )
@@ -493,6 +501,7 @@ private fun KeyboardKeyButton(
     key: KeyModel,
     theme: KeyboardTheme,
     uiState: KeyboardUiState,
+    settings: KeyboardSettings,
     modifier: Modifier = Modifier,
     onPress: (String?) -> Unit,
     onBackspaceRepeat: () -> Unit,
@@ -504,8 +513,8 @@ private fun KeyboardKeyButton(
     val scope = rememberCoroutineScope()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 900f),
+        targetValue = if (isPressed && !settings.reducedMotion) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
         label = "key_scale"
     )
 
@@ -556,23 +565,30 @@ private fun KeyboardKeyButton(
                 )
             )
             .border(
-                width = if (theme.isGlassEnabled) 0.9.dp else 0.5.dp,
+                width = if (settings.highContrastMode) 1.4.dp else if (theme.isGlassEnabled) 0.9.dp else 0.5.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (isPressed) 0.42f else if (theme.isGlassEnabled) 0.24f else 0.10f),
-                        Color.Black.copy(alpha = if (theme.isGlassEnabled) 0.28f else 0.12f)
+                        Color.White.copy(
+                            alpha = when {
+                                settings.highContrastMode -> 0.52f
+                                isPressed -> 0.42f
+                                theme.isGlassEnabled -> 0.24f
+                                else -> 0.10f
+                            }
+                        ),
+                        Color.Black.copy(alpha = if (settings.highContrastMode) 0.45f else if (theme.isGlassEnabled) 0.28f else 0.12f)
                     )
                 ),
                 shape = cornerShape
             )
-            .pointerInput(key, uiState.mode, uiState.shifted) {
+            .pointerInput(key, uiState.mode, uiState.shifted, settings.longPressDurationMs) {
                 detectTapGestures(
                     onPress = {
                         isPressed = true
                         var repeatJob: kotlinx.coroutines.Job? = null
                         if (key.type == KeyType.BACKSPACE) {
                             repeatJob = scope.launch {
-                                delay(360L)
+                                delay(settings.longPressDurationMs.toLong())
                                 while (true) {
                                     onBackspaceRepeat()
                                     delay(55L)
@@ -599,7 +615,7 @@ private fun KeyboardKeyButton(
             .testTag("key_${key.label}"),
         contentAlignment = Alignment.Center
     ) {
-        if (isPressed && key.type == KeyType.CHARACTER && !showAlternatesPopup) {
+        if (isPressed && settings.keyPopupEnabled && key.type == KeyType.CHARACTER && !showAlternatesPopup) {
             Popup(
                 alignment = Alignment.TopCenter,
                 offset = IntOffset(0, -135),
@@ -665,11 +681,11 @@ private fun KeyboardKeyButton(
             }
         }
 
-        if (!key.hintLabel.isNullOrEmpty() && key.type == KeyType.CHARACTER) {
+        if (settings.secondaryLabelsEnabled && !key.hintLabel.isNullOrEmpty() && key.type == KeyType.CHARACTER) {
             Text(
                 text = key.hintLabel,
-                color = textColor.copy(alpha = 0.48f),
-                fontSize = 9.sp,
+                color = textColor.copy(alpha = if (settings.highContrastMode) 0.72f else 0.48f),
+                fontSize = settings.secondaryLabelSizeSp.sp,
                 fontFamily = NotoMyanmarFontFamily,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -863,8 +879,11 @@ private fun LanguagePickerPanel(
 private fun EmojiPickerPanel(
     theme: KeyboardTheme,
     recentEmojis: List<String>,
+    favoriteEmojis: List<String>,
+    skinTone: String,
     heightDp: androidx.compose.ui.unit.Dp,
     onEmojiClick: (String) -> Unit,
+    onToggleFavoriteEmoji: (String) -> Unit,
     onBackspace: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -876,8 +895,12 @@ private fun EmojiPickerPanel(
     val accent = Color(theme.accentColor)
     val cardBg = Color(theme.keyColor).copy(alpha = theme.keyOpacity)
 
-    val emojis = remember(selectedCategory, recentEmojis, searchMode, searchQuery) {
-        if (searchMode) EmojiData.search(searchQuery) else EmojiData.forCategory(selectedCategory, recentEmojis)
+    val emojis = remember(selectedCategory, recentEmojis, favoriteEmojis, skinTone, searchMode, searchQuery) {
+        if (searchMode) {
+            EmojiData.search(searchQuery, skinTone)
+        } else {
+            EmojiData.forCategory(selectedCategory, recentEmojis, favoriteEmojis, skinTone)
+        }
     }
 
     val quickSearchTags = listOf("smile", "love", "heart", "laugh", "pray", "sad", "fire", "flower", "food", "myanmar")
@@ -933,6 +956,7 @@ private fun EmojiPickerPanel(
                     EmojiCategory.entries.forEach { cat ->
                         val active = selectedCategory == cat
                         val catIcon = when (cat) {
+                            EmojiCategory.FAVORITES -> Icons.Rounded.Star
                             EmojiCategory.RECENT -> Icons.Rounded.Schedule
                             EmojiCategory.SMILEYS -> Icons.Rounded.SentimentSatisfied
                             EmojiCategory.GESTURES -> Icons.Rounded.FrontHand
@@ -1007,11 +1031,18 @@ private fun EmojiPickerPanel(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(emojis) { emoji ->
+                val isFav = favoriteEmojis.contains(emoji)
                 Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onEmojiClick(emoji) },
+                        .background(if (isFav && selectedCategory != EmojiCategory.FAVORITES) accent.copy(alpha = 0.14f) else Color.Transparent)
+                        .pointerInput(emoji) {
+                            detectTapGestures(
+                                onTap = { onEmojiClick(emoji) },
+                                onLongPress = { onToggleFavoriteEmoji(emoji) }
+                            )
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text = emoji, fontSize = 24.sp)

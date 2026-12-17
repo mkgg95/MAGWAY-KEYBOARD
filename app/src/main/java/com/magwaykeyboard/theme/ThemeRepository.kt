@@ -38,7 +38,9 @@ class ThemeRepository(
             baseTheme.copy(
                 keyboardHeightDp = settings.keyboardHeightDp,
                 keySizeScale = settings.keySizeScale,
-                fontSizeSp = settings.fontSizeSp
+                fontSizeSp = settings.fontSizeSp,
+                cornerRadiusDp = settings.keyCornerRadiusDp,
+                keySpacingDp = settings.keySpacingDp
             )
         } else {
             baseTheme

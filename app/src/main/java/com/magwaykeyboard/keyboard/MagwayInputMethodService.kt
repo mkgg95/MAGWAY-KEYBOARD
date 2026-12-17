@@ -104,6 +104,7 @@ class MagwayInputMethodService :
                     onBackspaceRepeat = controller::handleBackspaceRepeat,
                     onSuggestionClick = controller::commitSuggestion,
                     onEmojiClick = controller::commitEmoji,
+                    onToggleFavoriteEmoji = controller::toggleFavoriteEmoji,
                     onSelectLanguage = controller::selectLanguage,
                     onTogglePanel = controller::togglePanel,
                     onCursorLeft = controller::onCursorLeft,

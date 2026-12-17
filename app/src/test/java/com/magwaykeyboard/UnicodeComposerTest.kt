@@ -9,15 +9,27 @@ import org.junit.Test
 
 class UnicodeComposerTest {
 
+    private fun typeMyanmarSequence(keys: List<String>): String {
+        val sb = StringBuilder()
+        var pendingE = false
+        for (key in keys) {
+            val res = UnicodeComposer.compose(sb.toString(), key, pendingVisualE = pendingE)
+            if (res.deleteBeforeCursor > 0 && sb.length >= res.deleteBeforeCursor) {
+                sb.delete(sb.length - res.deleteBeforeCursor, sb.length)
+            }
+            sb.append(res.commitText)
+            pendingE = res.pendingVisualE
+        }
+        return sb.toString()
+    }
+
     @Test
     fun visualOrderEVowelReordersWithConsonant() {
-        // User taps 'ေ' first
         val step1 = UnicodeComposer.compose("", "\u1031", pendingVisualE = false)
         assertEquals(0, step1.deleteBeforeCursor)
         assertEquals("\u1031", step1.commitText)
         assertTrue(step1.pendingVisualE)
 
-        // User taps 'က' next -> replaces 'ေ' with 'ကေ'
         val step2 = UnicodeComposer.compose("\u1031", "\u1000", pendingVisualE = true)
         assertEquals(1, step2.deleteBeforeCursor)
         assertEquals("\u1000\u1031", step2.commitText)
@@ -25,8 +37,14 @@ class UnicodeComposerTest {
     }
 
     @Test
+    fun visualOrderEWithMedialsProducesCanonicalUnicode() {
+        // User types 'ေ' + 'က' + 'ြ' -> "ကြေ" (\u1000\u103C\u1031)
+        val result = typeMyanmarSequence(listOf("\u1031", "\u1000", "\u103C"))
+        assertEquals("\u1000\u103C\u1031", result)
+    }
+
+    @Test
     fun logicalOrderEVowelDoesNotCorruptNextSyllable() {
-        // Text is already "ကေ", user types "မ" -> should NOT become "ကမေ"
         val step = UnicodeComposer.compose("\u1000\u1031", "\u1019", pendingVisualE = false)
         assertEquals(0, step.deleteBeforeCursor)
         assertEquals("\u1019", step.commitText)
@@ -48,21 +66,29 @@ class UnicodeComposerTest {
 
     @Test
     fun asatBeforeDotBelowPreservedInLogicalOrder() {
-        // "ကြည့်" has Asat (U+103A) BEFORE Dot Below (U+1037); trailing syllable is "ည့" -> "ည့်"
+        // "ကြည့်" has Asat (U+103A) BEFORE Dot Below (U+1037)
         val res = UnicodeComposer.compose("\u1000\u103C\u100A\u1037", "\u103A", pendingVisualE = false)
         assertEquals(2, res.deleteBeforeCursor)
         assertEquals("\u100A\u103A\u1037", res.commitText)
     }
 
     @Test
+    fun stackedViramaAndKinziNormalizeCorrectly() {
+        // "မင်္ဂလာ" -> မ + င + ် + ္ + ဂ + လ + ာ
+        val mingalaba = typeMyanmarSequence(
+            listOf("\u1019", "\u1004", "\u103A", "\u1039", "\u1002", "\u101C", "\u102C")
+        )
+        assertEquals("မင်္ဂလာ", mingalaba)
+
+        // "က္ခ" stacked Pali consonant
+        val stacked = typeMyanmarSequence(listOf("\u1000", "\u1039", "\u1001"))
+        assertEquals("\u1000\u1039\u1001", stacked)
+    }
+
+    @Test
     fun backspaceRemovesViramaClusterAndEmojiSurrogatesCleanly() {
-        // Stacked consonant "က္ခ" -> deleting after 'ခ' removes both Virama and 'ခ' (2 chars)
         assertEquals(2, BackspaceHandler.computeDeleteLength("\u1000\u1039\u1001"))
-
-        // Emoji surrogate pair "😊" (2 UTF-16 code units)
         assertEquals(2, BackspaceHandler.computeDeleteLength("မင်္ဂလာ😊"))
-
-        // Flag emoji "🇲🇲" (4 UTF-16 code units)
         assertEquals(4, BackspaceHandler.computeDeleteLength("🇲🇲"))
     }
 }

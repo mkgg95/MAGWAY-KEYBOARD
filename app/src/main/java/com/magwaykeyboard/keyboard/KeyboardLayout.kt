@@ -8,13 +8,15 @@ object KeyboardLayout {
         useMyanmarDigits: Boolean = false,
         showLanguageSwitch: Boolean = true,
         japaneseKatakana: Boolean = false,
-        activeLanguageLabel: String = "မြန်မာ"
+        activeLanguageLabel: String = "မြန်မာ",
+        numberRowEnabled: Boolean = false
     ): List<List<KeyModel>> {
-        return when (mode) {
+        val baseRows = when (mode) {
             KeyboardMode.MYANMAR -> if (shifted) myanmarShiftedRows(showLanguageSwitch) else myanmarUnshiftedRows(showLanguageSwitch)
             KeyboardMode.ENGLISH -> latinRows(shifted, "MAGWAY • EN", ",", ".", listOf(";", ":"), listOf("?", "!", "/"), showLanguageSwitch)
             KeyboardMode.MALAY -> latinRows(shifted, "Bahasa Melayu", ",", ".", listOf(";", ":"), listOf("?", "!", "/"), showLanguageSwitch)
             KeyboardMode.INDONESIAN -> latinRows(shifted, "Bahasa Indonesia", ",", ".", listOf(";", ":"), listOf("?", "!", "/"), showLanguageSwitch)
+            KeyboardMode.CHINESE_PINYIN -> latinRows(false, "中文 (拼音)", "，", "。", listOf(",", "、"), listOf(".", "？", "！"), showLanguageSwitch)
             KeyboardMode.THAI -> if (shifted) thaiShiftedRows(showLanguageSwitch) else thaiUnshiftedRows(showLanguageSwitch)
             KeyboardMode.KOREAN -> koreanRows(shifted, showLanguageSwitch)
             KeyboardMode.JAPANESE -> japaneseRows(shifted, japaneseKatakana, showLanguageSwitch)
@@ -25,6 +27,16 @@ object KeyboardLayout {
             KeyboardMode.SYMBOLS_1 -> symbolsPage1Rows(useMyanmarDigits, showLanguageSwitch, activeLanguageLabel)
             KeyboardMode.SYMBOLS_2 -> symbolsPage2Rows(showLanguageSwitch, activeLanguageLabel)
         }
+        val isLetterMode = mode != KeyboardMode.SYMBOLS_1 && mode != KeyboardMode.SYMBOLS_2
+        if (!numberRowEnabled || !isLetterMode) return baseRows
+
+        val digits = if ((mode == KeyboardMode.MYANMAR || mode == KeyboardMode.MON || mode == KeyboardMode.SHAN) && useMyanmarDigits) {
+            listOf("၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉", "၀")
+        } else {
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        }
+        val numberRow = digits.map { d -> KeyModel(d, output = d) }
+        return listOf(numberRow) + baseRows
     }
 
     private fun myanmarUnshiftedRows(showLangSwitch: Boolean): List<List<KeyModel>> {
