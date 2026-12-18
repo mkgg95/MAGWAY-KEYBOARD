@@ -43,8 +43,8 @@ class PinyinAndEngineTest {
     }
 
     @Test
-    fun keyboardLayoutSupports12LanguagesAndOptionalNumberRow() {
-        assertEquals(12, KeyboardLanguage.entries.size)
+    fun keyboardLayoutSupports17LanguagesAndOptionalNumberRow() {
+        assertEquals(17, KeyboardLanguage.entries.size)
         assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.CHINESE_PINYIN })
 
         val withoutNumRow = KeyboardLayout.rowsFor(

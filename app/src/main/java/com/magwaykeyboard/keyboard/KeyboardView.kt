@@ -5,6 +5,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,12 +32,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -48,16 +54,21 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardCapslock
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,10 +78,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,12 +99,20 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import com.magwaykeyboard.data.ClipboardEntryEntity
+import com.magwaykeyboard.engine.VoiceCapabilityInfo
+import com.magwaykeyboard.engine.VoiceState
+import com.magwaykeyboard.engine.VoiceTypingManager
 import com.magwaykeyboard.settings.KeyboardSettings
+import com.magwaykeyboard.theme.KeyPressAnimationStyle
+import com.magwaykeyboard.theme.KeyShapeStyle
+import com.magwaykeyboard.theme.KeyboardBackdropSurface
 import com.magwaykeyboard.theme.KeyboardTheme
+import com.magwaykeyboard.theme.ThemeFontWeight
+import com.magwaykeyboard.theme.resolveKeyShape
 import com.magwaykeyboard.ui.theme.NotoMyanmarFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
+import kotlin.math.abs
 
 @Composable
 fun MagwayKeyboardView(
@@ -99,12 +120,15 @@ fun MagwayKeyboardView(
     uiState: KeyboardUiState,
     settings: KeyboardSettings,
     clipboardEntries: List<ClipboardEntryEntity>,
+    voiceState: VoiceState = VoiceState.Idle,
+    voiceCapability: VoiceCapabilityInfo = VoiceCapabilityInfo(),
     onKeyPressed: (KeyModel, String?) -> Unit,
     onBackspaceRepeat: () -> Unit,
     onSuggestionClick: (String) -> Unit,
     onEmojiClick: (String) -> Unit,
     onToggleFavoriteEmoji: (String) -> Unit = {},
     onSelectLanguage: (KeyboardLanguage) -> Unit,
+    onSpaceSwipeLanguage: (Int) -> Unit = {},
     onTogglePanel: (ActivePanel) -> Unit,
     onCursorLeft: () -> Unit,
     onCursorRight: () -> Unit,
@@ -112,6 +136,8 @@ fun MagwayKeyboardView(
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onPasteSystem: () -> Unit,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     onPasteClipboardItem: (String) -> Unit,
     onDeleteClipboardItem: (Int) -> Unit,
     onTogglePinClipboardItem: (Int, Boolean) -> Unit,
@@ -119,13 +145,17 @@ fun MagwayKeyboardView(
     onEnableClipboard: () -> Unit,
     onToggleMyanmarDigits: () -> Unit,
     onSpaceLongPress: () -> Unit,
+    onStartVoice: () -> Unit = {},
+    onStopVoice: () -> Unit = {},
+    onCancelVoice: () -> Unit = {},
+    onInsertVoiceText: (String) -> Unit = {},
+    onSelectVoiceLanguage: (String) -> Unit = {},
+    onRequestMicPermission: () -> Unit = {},
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     applySystemNavPadding: Boolean = true
 ) {
-    val bgPrimary = Color(theme.backgroundColor).copy(alpha = theme.backgroundOpacity)
-    val bgSecondary = Color(theme.backgroundSecondaryColor).copy(alpha = theme.backgroundOpacity)
     val accent = Color(theme.accentColor)
     val keyText = Color(theme.keyTextColor)
 
@@ -134,34 +164,15 @@ fun MagwayKeyboardView(
         .then(if (applySystemNavPadding) Modifier.navigationBarsPadding() else Modifier)
 
     Box(modifier = containerModifier) {
-        if (!theme.backgroundPhotoPath.isNullOrBlank() && File(theme.backgroundPhotoPath).exists()) {
-            AsyncImage(
-                model = File(theme.backgroundPhotoPath),
-                contentDescription = "Keyboard background",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                bgPrimary.copy(alpha = (1f - theme.backgroundOpacity * 0.45f).coerceIn(0.25f, 0.85f)),
-                                bgSecondary.copy(alpha = (1f - theme.backgroundOpacity * 0.35f).coerceIn(0.35f, 0.90f))
-                            )
-                        )
-                    )
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(Brush.verticalGradient(colors = listOf(bgPrimary, bgSecondary)))
-            )
-        }
+        KeyboardBackdropSurface(
+            theme = theme,
+            performanceMode = settings.performanceMode,
+            reducedMotion = settings.reducedMotion,
+            isMiniPreview = false,
+            modifier = Modifier.matchParentSize()
+        )
 
-        if (theme.isGlassEnabled) {
+        if (theme.isGlassEnabled && !settings.performanceMode) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -176,21 +187,23 @@ fun MagwayKeyboardView(
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
-            KeyboardTopBar(
-                theme = theme,
-                uiState = uiState,
-                onSuggestionClick = onSuggestionClick,
-                onTogglePanel = onTogglePanel,
-                onOpenThemes = onOpenThemes,
-                onOpenSettings = onOpenSettings
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
+            if (settings.toolbarEnabled || (uiState.activePanel == ActivePanel.KEYS && uiState.suggestions.isNotEmpty() && !uiState.isSensitiveField)) {
+                KeyboardTopBar(
+                    theme = theme,
+                    uiState = uiState,
+                    toolbarItems = settings.toolbarItems,
+                    onSuggestionClick = onSuggestionClick,
+                    onTogglePanel = onTogglePanel,
+                    onOpenThemes = onOpenThemes,
+                    onOpenSettings = onOpenSettings
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
 
             val bodyHeight = theme.keyboardHeightDp.dp
             when (uiState.activePanel) {
                 ActivePanel.KEYS -> {
-                    val showLangSwitch = settings.enabledLanguages.size > 1
+                    val showLangSwitch = settings.globeKeyEnabled && settings.enabledLanguages.size > 1
                     val rows = remember(
                         uiState.mode,
                         uiState.shifted,
@@ -276,6 +289,7 @@ fun MagwayKeyboardView(
                                             onPress = { alt -> onKeyPressed(key, alt) },
                                             onBackspaceRepeat = onBackspaceRepeat,
                                             onSpaceLongPress = onSpaceLongPress,
+                                            onSpaceSwipeLanguage = onSpaceSwipeLanguage,
                                             onLanguageLongPress = { onTogglePanel(ActivePanel.LANGUAGE_PICKER) }
                                         )
                                     }
@@ -283,6 +297,26 @@ fun MagwayKeyboardView(
                             }
                         }
                     }
+                }
+
+                ActivePanel.VOICE -> {
+                    VoiceTypingPanel(
+                        theme = theme,
+                        voiceState = voiceState,
+                        voiceCapability = voiceCapability,
+                        selectedVoiceLanguage = settings.voiceLanguageCode,
+                        heightDp = bodyHeight,
+                        onStartVoice = onStartVoice,
+                        onStopVoice = onStopVoice,
+                        onCancelVoice = onCancelVoice,
+                        onInsertText = onInsertVoiceText,
+                        onSelectVoiceLanguage = onSelectVoiceLanguage,
+                        onRequestMicPermission = onRequestMicPermission,
+                        onClose = {
+                            onCancelVoice()
+                            onTogglePanel(ActivePanel.KEYS)
+                        }
+                    )
                 }
 
                 ActivePanel.EMOJI -> {
@@ -318,6 +352,8 @@ fun MagwayKeyboardView(
                 ActivePanel.CURSOR_TOOLS -> {
                     CursorToolsPanel(
                         theme = theme,
+                        canUndo = uiState.canUndo,
+                        canRedo = uiState.canRedo,
                         heightDp = bodyHeight,
                         onCursorLeft = onCursorLeft,
                         onCursorRight = onCursorRight,
@@ -325,6 +361,8 @@ fun MagwayKeyboardView(
                         onCopy = onCopy,
                         onCut = onCut,
                         onPaste = onPasteSystem,
+                        onUndo = onUndo,
+                        onRedo = onRedo,
                         onBackspace = { onKeyPressed(KeyModel("Del", type = KeyType.BACKSPACE), null) },
                         onClose = { onTogglePanel(ActivePanel.KEYS) }
                     )
@@ -350,6 +388,7 @@ fun MagwayKeyboardView(
 private fun KeyboardTopBar(
     theme: KeyboardTheme,
     uiState: KeyboardUiState,
+    toolbarItems: List<String>,
     onSuggestionClick: (String) -> Unit,
     onTogglePanel: (ActivePanel) -> Unit,
     onOpenThemes: () -> Unit,
@@ -358,12 +397,16 @@ private fun KeyboardTopBar(
     val textColor = Color(theme.keyTextColor)
     val accentColor = Color(theme.accentColor)
     val pillBg = Color(theme.specialKeyColor).copy(alpha = theme.keyOpacity)
+    val barBg = Color(theme.toolbarColor).copy(alpha = 0.55f)
+    val activeItems = toolbarItems.ifEmpty { KeyboardSettings.DEFAULT_TOOLBAR_ITEMS }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(42.dp)
-            .padding(horizontal = 2.dp),
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(barBg)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (uiState.activePanel == ActivePanel.KEYS &&
@@ -404,6 +447,14 @@ private fun KeyboardTopBar(
             }
             Spacer(modifier = Modifier.width(4.dp))
             ToolbarIconChip(
+                icon = Icons.Rounded.Mic,
+                contentDescription = "Voice Typing",
+                active = false,
+                textColor = textColor,
+                accentColor = accentColor,
+                onClick = { onTogglePanel(ActivePanel.VOICE) }
+            )
+            ToolbarIconChip(
                 icon = Icons.Rounded.SentimentSatisfied,
                 contentDescription = "Emoji",
                 active = false,
@@ -414,57 +465,69 @@ private fun KeyboardTopBar(
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ToolbarIconChip(
-                    icon = Icons.Rounded.SentimentSatisfied,
-                    contentDescription = "Emoji",
-                    active = uiState.activePanel == ActivePanel.EMOJI,
-                    textColor = textColor,
-                    accentColor = accentColor,
-                    onClick = { onTogglePanel(ActivePanel.EMOJI) }
-                )
-                ToolbarIconChip(
-                    icon = Icons.Rounded.ContentPaste,
-                    contentDescription = "Clipboard",
-                    active = uiState.activePanel == ActivePanel.CLIPBOARD,
-                    textColor = textColor,
-                    accentColor = accentColor,
-                    onClick = { onTogglePanel(ActivePanel.CLIPBOARD) }
-                )
-                ToolbarIconChip(
-                    icon = Icons.Rounded.OpenWith,
-                    contentDescription = "Cursor Control",
-                    active = uiState.activePanel == ActivePanel.CURSOR_TOOLS,
-                    textColor = textColor,
-                    accentColor = accentColor,
-                    onClick = { onTogglePanel(ActivePanel.CURSOR_TOOLS) }
-                )
-                ToolbarIconChip(
-                    icon = Icons.Rounded.Language,
-                    contentDescription = "Languages",
-                    active = uiState.activePanel == ActivePanel.LANGUAGE_PICKER,
-                    textColor = textColor,
-                    accentColor = accentColor,
-                    onClick = { onTogglePanel(ActivePanel.LANGUAGE_PICKER) }
-                )
-                ToolbarIconChip(
-                    icon = Icons.Rounded.Palette,
-                    contentDescription = "Themes",
-                    active = false,
-                    textColor = textColor,
-                    accentColor = accentColor,
-                    onClick = onOpenThemes
-                )
-                ToolbarIconChip(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Settings",
-                    active = false,
-                    textColor = textColor,
-                    accentColor = accentColor,
-                    onClick = onOpenSettings
-                )
+                activeItems.forEach { item ->
+                    when (item) {
+                        "VOICE" -> ToolbarIconChip(
+                            icon = Icons.Rounded.Mic,
+                            contentDescription = "Voice Typing",
+                            active = uiState.activePanel == ActivePanel.VOICE,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = { onTogglePanel(ActivePanel.VOICE) }
+                        )
+                        "EMOJI" -> ToolbarIconChip(
+                            icon = Icons.Rounded.SentimentSatisfied,
+                            contentDescription = "Emoji",
+                            active = uiState.activePanel == ActivePanel.EMOJI,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = { onTogglePanel(ActivePanel.EMOJI) }
+                        )
+                        "CLIPBOARD" -> ToolbarIconChip(
+                            icon = Icons.Rounded.ContentPaste,
+                            contentDescription = "Clipboard",
+                            active = uiState.activePanel == ActivePanel.CLIPBOARD,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = { onTogglePanel(ActivePanel.CLIPBOARD) }
+                        )
+                        "CURSOR" -> ToolbarIconChip(
+                            icon = Icons.Rounded.OpenWith,
+                            contentDescription = "Cursor Control",
+                            active = uiState.activePanel == ActivePanel.CURSOR_TOOLS,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = { onTogglePanel(ActivePanel.CURSOR_TOOLS) }
+                        )
+                        "LANGUAGES" -> ToolbarIconChip(
+                            icon = Icons.Rounded.Language,
+                            contentDescription = "Languages",
+                            active = uiState.activePanel == ActivePanel.LANGUAGE_PICKER,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = { onTogglePanel(ActivePanel.LANGUAGE_PICKER) }
+                        )
+                        "THEMES" -> ToolbarIconChip(
+                            icon = Icons.Rounded.Palette,
+                            contentDescription = "Themes",
+                            active = false,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = onOpenThemes
+                        )
+                        "SETTINGS" -> ToolbarIconChip(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            active = false,
+                            textColor = textColor,
+                            accentColor = accentColor,
+                            onClick = onOpenSettings
+                        )
+                    }
+                }
             }
         }
     }
@@ -484,7 +547,8 @@ private fun ToolbarIconChip(
             .size(40.dp)
             .clip(CircleShape)
             .background(if (active) accentColor.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .testTag("toolbar_${contentDescription.lowercase().replace(' ', '_')}"),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -506,15 +570,28 @@ private fun KeyboardKeyButton(
     onPress: (String?) -> Unit,
     onBackspaceRepeat: () -> Unit,
     onSpaceLongPress: () -> Unit,
+    onSpaceSwipeLanguage: (Int) -> Unit,
     onLanguageLongPress: () -> Unit
 ) {
     var isPressed by remember { mutableStateOf(false) }
     var showAlternatesPopup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val targetScale = when {
+        !isPressed || settings.reducedMotion || settings.performanceMode || !settings.keyPressAnimationEnabled -> 1f
+        theme.pressAnimation == KeyPressAnimationStyle.NONE -> 1f
+        theme.pressAnimation == KeyPressAnimationStyle.BOUNCE_3D -> (theme.pressedScale - 0.03f).coerceIn(0.84f, 0.98f)
+        else -> theme.pressedScale.coerceIn(0.88f, 0.99f)
+    }
+
+    val stiffnessScale = (settings.animationSpeedPercent.coerceIn(10, 100) / 50f).coerceIn(0.4f, 2.0f)
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && !settings.reducedMotion) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+        targetValue = targetScale,
+        animationSpec = if (theme.pressAnimation == KeyPressAnimationStyle.BOUNCE_3D) {
+            spring(dampingRatio = 0.45f, stiffness = 750f * stiffnessScale)
+        } else {
+            spring(dampingRatio = 0.7f, stiffness = 900f * stiffnessScale)
+        },
         label = "key_scale"
     )
 
@@ -522,11 +599,27 @@ private fun KeyboardKeyButton(
     val isEnter = key.type == KeyType.ENTER
     val isActiveShift = key.type == KeyType.SHIFT && (uiState.shifted || uiState.capsLock)
 
-    val baseColor = when {
+    val unpressedColor = when {
         isEnter -> Color(theme.accentColor)
         isActiveShift -> Color(theme.accentColor).copy(alpha = 0.35f)
         isActionKey -> Color(theme.specialKeyColor).copy(alpha = theme.keyOpacity)
         else -> Color(theme.keyColor).copy(alpha = theme.keyOpacity)
+    }
+    val secondaryGradColor = when {
+        isEnter -> Color(theme.accentColor)
+        isActiveShift -> Color(theme.accentColor).copy(alpha = 0.28f)
+        isActionKey -> Color(theme.specialKeyColor).copy(alpha = (theme.keyOpacity - 0.06f).coerceAtLeast(0.25f))
+        else -> Color(theme.keySecondaryColor).copy(alpha = theme.keyOpacity)
+    }
+    val pressedTintAlpha = when (theme.pressAnimation) {
+        KeyPressAnimationStyle.NEON_PULSE -> 0.78f
+        KeyPressAnimationStyle.GLOW_FLASH -> 0.62f
+        else -> 0.38f
+    }
+    val baseColor = if (isPressed && !isEnter) {
+        Color(theme.pressedKeyColor).copy(alpha = pressedTintAlpha)
+    } else {
+        unpressedColor
     }
 
     val textColor = when {
@@ -534,9 +627,104 @@ private fun KeyboardKeyButton(
         isActiveShift -> Color(theme.accentColor)
         else -> Color(theme.keyTextColor)
     }
+    val secTextColor = Color(theme.secondaryLabelColor)
 
-    val cornerShape = RoundedCornerShape(theme.cornerRadiusDp.dp)
-    val shadowDp = (theme.shadowIntensity * 5f).dp
+    val cornerShape: Shape = resolveKeyShape(
+        style = theme.keyShape,
+        cornerRadiusDp = theme.cornerRadiusDp,
+        isSpaceKey = key.type == KeyType.SPACE
+    )
+
+    val shadowDp = if (settings.performanceMode || !settings.keyShadowEnabled) 0.dp else {
+        val boost = if (theme.keyShape == KeyShapeStyle.TACTILE_BEVEL) 1.35f else 1f
+        (theme.shadowIntensity * 5f * boost).dp
+    }
+
+    val resolvedFontWeight = when (theme.fontWeight) {
+        ThemeFontWeight.NORMAL -> FontWeight.Normal
+        ThemeFontWeight.MEDIUM -> FontWeight.Medium
+        ThemeFontWeight.SEMIBOLD -> FontWeight.SemiBold
+    }
+
+    val borderStrokeWidth = when {
+        settings.highContrastMode -> 1.4.dp
+        isPressed && theme.pressAnimation == KeyPressAnimationStyle.NEON_PULSE -> (theme.keyBorderWidthDp + 0.9f).dp
+        theme.keyShape == KeyShapeStyle.TACTILE_BEVEL -> (theme.keyBorderWidthDp + 0.4f).dp
+        else -> theme.keyBorderWidthDp.coerceAtLeast(0.4f).dp
+    }
+
+    val gestureModifier = if (key.type == KeyType.SPACE) {
+        Modifier.pointerInput(key, settings.longPressDurationMs, settings.enabledLanguages) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                isPressed = true
+                val startX = down.position.x
+                var totalDx = 0f
+                var swiped = false
+                var longPressed = false
+                val longPressJob = scope.launch {
+                    delay(settings.longPressDurationMs.toLong())
+                    if (!swiped) {
+                        longPressed = true
+                        isPressed = false
+                        onSpaceLongPress()
+                    }
+                }
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        break
+                    }
+                    totalDx = change.position.x - startX
+                    if (abs(totalDx) > 48f && !swiped && !longPressed) {
+                        swiped = true
+                        longPressJob.cancel()
+                        isPressed = false
+                        if (settings.enabledLanguages.size > 1) {
+                            onSpaceSwipeLanguage(if (totalDx > 0) 1 else -1)
+                        }
+                    }
+                }
+                longPressJob.cancel()
+                isPressed = false
+                if (!swiped && !longPressed) {
+                    onPress(null)
+                }
+            }
+        }
+    } else {
+        Modifier.pointerInput(key, uiState.mode, uiState.shifted, settings.longPressDurationMs) {
+            detectTapGestures(
+                onPress = {
+                    isPressed = true
+                    var repeatJob: kotlinx.coroutines.Job? = null
+                    if (key.type == KeyType.BACKSPACE) {
+                        repeatJob = scope.launch {
+                            delay(settings.longPressDurationMs.toLong())
+                            while (true) {
+                                onBackspaceRepeat()
+                                delay(55L)
+                            }
+                        }
+                    }
+                    val released = tryAwaitRelease()
+                    repeatJob?.cancel()
+                    isPressed = false
+                    if (released && !showAlternatesPopup) {
+                        onPress(null)
+                    }
+                },
+                onLongPress = {
+                    isPressed = false
+                    when {
+                        key.longPressOptions.isNotEmpty() -> showAlternatesPopup = true
+                        key.type == KeyType.LANGUAGE_SWITCH -> onLanguageLongPress()
+                    }
+                }
+            )
+        }
+    }
 
     Box(
         modifier = modifier
@@ -553,65 +741,40 @@ private fun KeyboardKeyButton(
             .clip(cornerShape)
             .background(
                 Brush.verticalGradient(
-                    colors = if (theme.isGlassEnabled) {
+                    colors = if (isPressed && !isEnter) {
+                        listOf(baseColor, baseColor)
+                    } else if (theme.isGlassEnabled && !settings.performanceMode) {
                         listOf(
-                            baseColor.copy(alpha = (baseColor.alpha + 0.12f).coerceAtMost(1f)),
-                            baseColor,
-                            baseColor.copy(alpha = (baseColor.alpha - 0.06f).coerceAtLeast(0.25f))
+                            unpressedColor.copy(alpha = (unpressedColor.alpha + 0.10f).coerceAtMost(1f)),
+                            unpressedColor,
+                            secondaryGradColor
                         )
                     } else {
-                        listOf(baseColor, baseColor)
+                        listOf(unpressedColor, secondaryGradColor)
                     }
                 )
             )
             .border(
-                width = if (settings.highContrastMode) 1.4.dp else if (theme.isGlassEnabled) 0.9.dp else 0.5.dp,
+                width = borderStrokeWidth,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(
-                            alpha = when {
-                                settings.highContrastMode -> 0.52f
-                                isPressed -> 0.42f
-                                theme.isGlassEnabled -> 0.24f
-                                else -> 0.10f
-                            }
-                        ),
-                        Color.Black.copy(alpha = if (settings.highContrastMode) 0.45f else if (theme.isGlassEnabled) 0.28f else 0.12f)
+                        if (settings.highContrastMode) {
+                            Color.White.copy(alpha = 0.55f)
+                        } else if (isPressed) {
+                            Color(theme.accentColor).copy(alpha = 0.65f)
+                        } else {
+                            Color(theme.keyBorderColor)
+                        },
+                        if (theme.keyShape == KeyShapeStyle.TACTILE_BEVEL) {
+                            Color.Black.copy(alpha = 0.42f)
+                        } else {
+                            Color(theme.keyBorderColor).copy(alpha = 0.45f)
+                        }
                     )
                 ),
                 shape = cornerShape
             )
-            .pointerInput(key, uiState.mode, uiState.shifted, settings.longPressDurationMs) {
-                detectTapGestures(
-                    onPress = {
-                        isPressed = true
-                        var repeatJob: kotlinx.coroutines.Job? = null
-                        if (key.type == KeyType.BACKSPACE) {
-                            repeatJob = scope.launch {
-                                delay(settings.longPressDurationMs.toLong())
-                                while (true) {
-                                    onBackspaceRepeat()
-                                    delay(55L)
-                                }
-                            }
-                        }
-                        val released = tryAwaitRelease()
-                        repeatJob?.cancel()
-                        isPressed = false
-                        if (released && !showAlternatesPopup) {
-                            onPress(null)
-                        }
-                    },
-                    onLongPress = {
-                        isPressed = false
-                        when {
-                            key.longPressOptions.isNotEmpty() -> showAlternatesPopup = true
-                            key.type == KeyType.LANGUAGE_SWITCH -> onLanguageLongPress()
-                            key.type == KeyType.SPACE -> onSpaceLongPress()
-                        }
-                    }
-                )
-            }
+            .then(gestureModifier)
             .testTag("key_${key.label}"),
         contentAlignment = Alignment.Center
     ) {
@@ -635,7 +798,7 @@ private fun KeyboardKeyButton(
                         color = Color(theme.keyTextColor),
                         fontSize = (theme.fontSizeSp + 6f).sp,
                         fontFamily = NotoMyanmarFontFamily,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = resolvedFontWeight
                     )
                 }
             }
@@ -684,7 +847,7 @@ private fun KeyboardKeyButton(
         if (settings.secondaryLabelsEnabled && !key.hintLabel.isNullOrEmpty() && key.type == KeyType.CHARACTER) {
             Text(
                 text = key.hintLabel,
-                color = textColor.copy(alpha = if (settings.highContrastMode) 0.72f else 0.48f),
+                color = secTextColor.copy(alpha = if (settings.highContrastMode) 0.85f else 0.58f),
                 fontSize = settings.secondaryLabelSizeSp.sp,
                 fontFamily = NotoMyanmarFontFamily,
                 modifier = Modifier
@@ -732,8 +895,8 @@ private fun KeyboardKeyButton(
                 }
             }
             KeyType.SPACE -> Text(
-                text = key.label,
-                color = textColor.copy(alpha = 0.75f),
+                text = if (settings.showLanguageOnSpacebar) key.label else "",
+                color = textColor.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 fontFamily = NotoMyanmarFontFamily,
                 maxLines = 1,
@@ -752,10 +915,399 @@ private fun KeyboardKeyButton(
                 color = textColor,
                 fontSize = theme.fontSizeSp.sp,
                 fontFamily = NotoMyanmarFontFamily,
-                fontWeight = FontWeight.Normal,
+                fontWeight = resolvedFontWeight,
                 textAlign = TextAlign.Center,
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+private fun VoiceTypingPanel(
+    theme: KeyboardTheme,
+    voiceState: VoiceState,
+    voiceCapability: VoiceCapabilityInfo,
+    selectedVoiceLanguage: String,
+    heightDp: androidx.compose.ui.unit.Dp,
+    onStartVoice: () -> Unit,
+    onStopVoice: () -> Unit,
+    onCancelVoice: () -> Unit,
+    onInsertText: (String) -> Unit,
+    onSelectVoiceLanguage: (String) -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onClose: () -> Unit
+) {
+    val textColor = Color(theme.keyTextColor)
+    val accent = Color(theme.accentColor)
+    val cardBg = Color(theme.keyColor).copy(alpha = theme.keyOpacity)
+    var draftText by remember(voiceState) {
+        mutableStateOf(
+            when (voiceState) {
+                is VoiceState.Result -> voiceState.text
+                is VoiceState.Listening -> voiceState.partialText
+                is VoiceState.Processing -> voiceState.partialText
+                else -> ""
+            }
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = "Voice",
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "မြန်မာအသံဖြင့် စာရိုက်ခြင်း",
+                    color = textColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = NotoMyanmarFontFamily
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close Voice Panel",
+                    tint = textColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            VoiceTypingManager.supportedVoiceLanguages.forEach { opt ->
+                val active = opt.tag == selectedVoiceLanguage
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) accent.copy(alpha = 0.25f) else cardBg)
+                        .border(
+                            width = 0.8.dp,
+                            color = if (active) accent else Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onSelectVoiceLanguage(opt.tag) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = opt.shortLabel,
+                        color = if (active) accent else textColor,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFamily = NotoMyanmarFontFamily
+                    )
+                }
+            }
+        }
+
+        val statusHint = when {
+            !voiceCapability.isRecognitionAvailable -> "Speech service မတွေ့ပါ (Google Speech Services လိုအပ်သည်)"
+            voiceCapability.isOnDeviceAvailable -> "On-device & Online Speech Recognition ရရှိနိုင်သည်"
+            voiceCapability.isNetworkConnected -> "Online Speech Recognition (System Service)"
+            else -> "အင်တာနက်မရှိပါ — Offline Myanmar model မပါဝင်ပါ"
+        }
+        Text(
+            text = statusHint,
+            color = textColor.copy(alpha = 0.68f),
+            fontSize = 10.5.sp,
+            fontFamily = NotoMyanmarFontFamily,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(cardBg)
+                .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                .padding(10.dp)
+        ) {
+            when (voiceState) {
+                is VoiceState.PermissionRequired -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "အသံဖြင့် စာရိုက်ရန် မိုက်ခရိုဖုန်း ခွင့်ပြုချက် လိုအပ်ပါသည်",
+                            color = textColor,
+                            fontSize = 12.sp,
+                            fontFamily = NotoMyanmarFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accent)
+                                .clickable(onClick = onRequestMicPermission)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "မိုက်ခွင့်ပြုချက် ပေးမည်",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = NotoMyanmarFontFamily
+                            )
+                        }
+                    }
+                }
+                is VoiceState.Unavailable -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MicOff,
+                            contentDescription = "Unavailable",
+                            tint = textColor.copy(alpha = 0.6f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = voiceState.reason,
+                            color = textColor.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            fontFamily = NotoMyanmarFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                is VoiceState.Listening -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "နားထောင်နေပါသည် — စကားပြောပါ...",
+                                color = accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = NotoMyanmarFontFamily
+                            )
+                            LinearProgressIndicator(
+                                progress = { voiceState.rmsDb.coerceIn(0.08f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = accent,
+                                trackColor = textColor.copy(alpha = 0.14f)
+                            )
+                            if (voiceState.partialText.isNotBlank()) {
+                                Text(
+                                    text = voiceState.partialText,
+                                    color = textColor,
+                                    fontSize = 13.sp,
+                                    fontFamily = NotoMyanmarFontFamily,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(theme.specialKeyColor))
+                                    .clickable(onClick = onCancelVoice)
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(text = "ပယ်ဖျက်", color = textColor, fontSize = 12.sp, fontFamily = NotoMyanmarFontFamily)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent)
+                                    .clickable(onClick = onStopVoice)
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "ရပ်မည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = NotoMyanmarFontFamily)
+                            }
+                        }
+                    }
+                }
+                is VoiceState.Processing -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "အသံကို စာသားအဖြစ် ပြောင်းလဲနေပါသည်...",
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontFamily = NotoMyanmarFontFamily
+                        )
+                        if (voiceState.partialText.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = voiceState.partialText,
+                                color = textColor,
+                                fontSize = 13.sp,
+                                fontFamily = NotoMyanmarFontFamily,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+                is VoiceState.Result -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = draftText,
+                            color = textColor,
+                            fontSize = 14.sp,
+                            fontFamily = NotoMyanmarFontFamily,
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf("၊", "။", " ").forEach { punct ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(theme.specialKeyColor))
+                                        .clickable { draftText += punct }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (punct == " ") "Space" else punct,
+                                        color = textColor,
+                                        fontSize = 12.sp,
+                                        fontFamily = NotoMyanmarFontFamily
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(theme.specialKeyColor))
+                                    .clickable(onClick = onStartVoice)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry", tint = textColor, modifier = Modifier.size(16.dp))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent)
+                                    .clickable { onInsertText(draftText) }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Insert", tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = "ထည့်သွင်းမည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = NotoMyanmarFontFamily)
+                            }
+                        }
+                    }
+                }
+                is VoiceState.Error -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = voiceState.message,
+                            color = textColor.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            fontFamily = NotoMyanmarFontFamily,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent)
+                                    .clickable(onClick = onStartVoice)
+                                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                            ) {
+                                Text(text = "ထပ်မံပြောမည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = NotoMyanmarFontFamily)
+                            }
+                        }
+                    }
+                }
+                VoiceState.Idle -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(accent)
+                                .clickable(onClick = onStartVoice)
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Mic, contentDescription = "Start Voice", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "စတင်ပြောမည်",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = NotoMyanmarFontFamily
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1240,6 +1792,8 @@ private fun ClipboardPanel(
 @Composable
 private fun CursorToolsPanel(
     theme: KeyboardTheme,
+    canUndo: Boolean,
+    canRedo: Boolean,
     heightDp: androidx.compose.ui.unit.Dp,
     onCursorLeft: () -> Unit,
     onCursorRight: () -> Unit,
@@ -1247,6 +1801,8 @@ private fun CursorToolsPanel(
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onPaste: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onBackspace: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -1259,7 +1815,7 @@ private fun CursorToolsPanel(
             .fillMaxWidth()
             .height(heightDp)
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1267,7 +1823,7 @@ private fun CursorToolsPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Cursor နှင့် စာသားပြင်ဆင်မှု",
+                text = "Cursor & Edit Tools",
                 color = textColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1295,6 +1851,22 @@ private fun CursorToolsPanel(
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            ToolActionTile(
+                label = "Undo",
+                icon = Icons.AutoMirrored.Rounded.Undo,
+                bg = cardBg,
+                textColor = if (canUndo) textColor else textColor.copy(alpha = 0.35f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = { if (canUndo) onUndo() }
+            )
+            ToolActionTile(
+                label = "Redo",
+                icon = Icons.AutoMirrored.Rounded.Redo,
+                bg = cardBg,
+                textColor = if (canRedo) textColor else textColor.copy(alpha = 0.35f),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = { if (canRedo) onRedo() }
+            )
             ToolActionTile(
                 label = "ဘယ်ရွှေ့",
                 icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -1382,14 +1954,15 @@ private fun ToolActionTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(imageVector = icon, contentDescription = label, tint = textColor, modifier = Modifier.size(22.dp))
+        Icon(imageVector = icon, contentDescription = label, tint = textColor, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
             color = textColor,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontFamily = NotoMyanmarFontFamily,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

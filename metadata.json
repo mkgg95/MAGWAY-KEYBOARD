@@ -1,6 +1,6 @@
 {
   "name": "မကွေးကီးဘုတ်",
-  "description": "မကွေးကီးဘုတ် (MAGWAY KEYBOARD) — Android Native Myanmar Unicode Keyboard (UTN #11) with 12 languages, custom themes, and 100% offline privacy.",
+  "description": "မကွေးကီးဘုတ် (MAGWAY KEYBOARD) — Android Native Myanmar Unicode Keyboard (UTN #11) with 17 languages, 33 themes, Theme Studio, Voice Typing, and offline privacy.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

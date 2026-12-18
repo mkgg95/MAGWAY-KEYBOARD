@@ -13,6 +13,11 @@ enum class KeyboardMode {
     ARABIC,
     MON,
     SHAN,
+    FRENCH,
+    SPANISH,
+    GERMAN,
+    PORTUGUESE,
+    RUSSIAN,
     SYMBOLS_1,
     SYMBOLS_2
 }
@@ -36,7 +41,12 @@ enum class KeyboardLanguage(
     HINDI("hi", "हिन्दी", "Devanagari Unicode", KeyboardMode.HINDI, true),
     ARABIC("ar", "العربية", "Arabic RTL Unicode", KeyboardMode.ARABIC, true, isRtl = true),
     MON("mnw", "မွန် (Mon)", "Mon Unicode", KeyboardMode.MON, false),
-    SHAN("shn", "တႆး (Shan)", "Shan Unicode", KeyboardMode.SHAN, false);
+    SHAN("shn", "တႆး (Shan)", "Shan Unicode", KeyboardMode.SHAN, false),
+    FRENCH("fr", "Français", "French AZERTY + Accents", KeyboardMode.FRENCH, false),
+    SPANISH("es", "Español", "Spanish QWERTY + Ñ", KeyboardMode.SPANISH, false),
+    GERMAN("de", "Deutsch", "German QWERTZ + Umlauts", KeyboardMode.GERMAN, false),
+    PORTUGUESE("pt", "Português", "Portuguese QWERTY + Ç", KeyboardMode.PORTUGUESE, false),
+    RUSSIAN("ru", "Русский", "Russian ЙЦУКЕН Cyrillic", KeyboardMode.RUSSIAN, false);
 
     companion object {
         fun fromCode(code: String): KeyboardLanguage =

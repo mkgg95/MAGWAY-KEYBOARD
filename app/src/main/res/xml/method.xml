@@ -52,4 +52,39 @@
         android:imeSubtypeLocale="zh_CN"
         android:imeSubtypeMode="keyboard"
         android:label="@string/ime_subtype_chinese" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="mnw_MM"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_mon" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="shn_MM"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_shan" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="fr_FR"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_french" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="es_ES"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_spanish" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="de_DE"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_german" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="pt_PT"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_portuguese" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeLocale="ru_RU"
+        android:imeSubtypeMode="keyboard"
+        android:label="@string/ime_subtype_russian" />
 </input-method>

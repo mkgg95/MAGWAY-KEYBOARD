@@ -13,8 +13,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Robolectric SDK 36 requires Java 21. The Android build itself remains on the
-      # existing Gradle/AGP configuration; this only fixes the test runtime.
+      # Robolectric SDK 36 requires Java 21.
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -36,19 +35,49 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Prepare Release Signing Keystore (when secrets are provided)
+      - name: Verify Debug APK metadata & signature
+        run: |
+          AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          "$APKSIGNER" verify --verbose --print-certs "$DEBUG_APK"
+          BADGING=$("$AAPT2" dump badging "$DEBUG_APK" | head -n 5)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "package: name='com.magwaykeyboard'"
+          echo "$BADGING" | grep -q "versionCode='1'"
+          echo "$BADGING" | grep -q "versionName='1.0.0'"
+
+      - name: Check and decode Release Signing Keystore
         id: signing_check
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_AL: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PW" ] && [ -n "$KEY_PW" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > "${{ runner.temp }}/release.jks"
-            echo "has_signing=true" >> "$GITHUB_OUTPUT"
-          else
+          missing=""
+          [ -z "$KEYSTORE_B64" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -z "$STORE_PW" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_AL" ] && missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$KEY_PW" ] && missing="$missing ANDROID_KEY_PASSWORD"
+
+          if [ -n "$missing" ]; then
             echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets missing:$missing — Signed Release APK will NOT be produced."
+            {
+              echo "### Signed Release APK Not Built"
+              echo "Missing GitHub Secrets:$missing"
+              echo "Configure \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` to generate a signed \`MAGWAY-KEYBOARD.apk\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/release.jks"
+          keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$STORE_PW" -alias "$KEY_AL" >/dev/null
+          if [ "$KEY_AL" != "upload" ]; then
+            echo "::warning::ANDROID_KEY_ALIAS is not 'upload'. app/build.gradle.kts expects keyAlias 'upload' unless updated."
+          fi
+          echo "has_signing=true" >> "$GITHUB_OUTPUT"
 
       - name: Build Signed Release APK
         if: steps.signing_check.outputs.has_signing == 'true'
@@ -58,19 +87,41 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Stage single APK deliverable
+      - name: Stage and verify single Signed Release APK (MAGWAY-KEYBOARD.apk)
+        if: steps.signing_check.outputs.has_signing == 'true'
         run: |
+          AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
           mkdir -p dist
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist/MAGWAY-KEYBOARD.apk
-          else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/MAGWAY-KEYBOARD-debug.apk
-          fi
+          cp app/build/outputs/apk/release/app-release.apk dist/MAGWAY-KEYBOARD.apk
           test "$(find dist -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
+          "$APKSIGNER" verify --verbose --print-certs dist/MAGWAY-KEYBOARD.apk
+          BADGING=$("$AAPT2" dump badging dist/MAGWAY-KEYBOARD.apk | head -n 5)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "package: name='com.magwaykeyboard'"
+          echo "$BADGING" | grep -q "versionCode='1'"
+          echo "$BADGING" | grep -q "versionName='1.0.0'"
+          ls -lh dist/MAGWAY-KEYBOARD.apk
 
-      - name: Upload APK artifact
+      - name: Upload Signed Release APK artifact
+        if: steps.signing_check.outputs.has_signing == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: magway-keyboard-apk
-          path: dist/*.apk
+          name: magway-keyboard-release-apk
+          path: dist/MAGWAY-KEYBOARD.apk
+          if-no-files-found: error
+
+      - name: Stage Debug APK when release secrets are absent
+        if: steps.signing_check.outputs.has_signing != 'true'
+        run: |
+          mkdir -p dist-debug
+          cp app/build/outputs/apk/debug/app-debug.apk dist-debug/MAGWAY-KEYBOARD-debug.apk
+          ls -lh dist-debug/MAGWAY-KEYBOARD-debug.apk
+
+      - name: Upload Debug APK artifact (when release secrets absent)
+        if: steps.signing_check.outputs.has_signing != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: magway-keyboard-debug-apk
+          path: dist-debug/MAGWAY-KEYBOARD-debug.apk
           if-no-files-found: error

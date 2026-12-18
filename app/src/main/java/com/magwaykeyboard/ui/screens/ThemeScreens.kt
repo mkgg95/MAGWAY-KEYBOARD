@@ -1,14 +1,17 @@
 package com.magwaykeyboard.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,16 +28,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -53,19 +68,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.magwaykeyboard.keyboard.KeyboardMode
+import com.magwaykeyboard.theme.KeyPressAnimationStyle
+import com.magwaykeyboard.theme.KeyShapeStyle
 import com.magwaykeyboard.theme.KeyboardTheme
+import com.magwaykeyboard.theme.ThemeBackdropStyle
 import com.magwaykeyboard.theme.ThemeCategory
+import com.magwaykeyboard.theme.ThemeFontWeight
+import com.magwaykeyboard.theme.ThemePresets
+import com.magwaykeyboard.theme.ThemeStorageSummary
+import com.magwaykeyboard.ui.LocalAppStrings
+import com.magwaykeyboard.ui.components.InteractiveKeyboardPreview
 import com.magwaykeyboard.ui.components.MiniKeyboardPreview
 import com.magwaykeyboard.ui.components.Primary3DButton
 import com.magwaykeyboard.ui.components.ProductSurfaceCard
 import com.magwaykeyboard.ui.components.Secondary3DButton
-import com.magwaykeyboard.ui.components.StatusBadge
-import com.magwaykeyboard.ui.components.StatusTone
 import com.magwaykeyboard.ui.components.TertiaryTextButton
+import com.magwaykeyboard.ui.theme.StatusSuccess
 import kotlin.math.roundToInt
 
 @Composable
@@ -73,39 +101,561 @@ fun ThemeGalleryScreen(
     allThemes: List<KeyboardTheme>,
     activeThemeId: String,
     favoriteThemeIds: List<String>,
+    recentThemeIds: List<String>,
+    storageSummary: ThemeStorageSummary = ThemeStorageSummary(),
     onApplyTheme: (String) -> Unit,
+    onDownloadThemePack: (KeyboardTheme, (Result<Long>) -> Unit) -> Unit = { _, _ -> },
+    onRemoveThemePack: (String) -> Unit = {},
+    onClearThemeCache: ((Long) -> Unit) -> Unit = {},
     onToggleFavoriteTheme: (String) -> Unit,
     onCreateCustomTheme: () -> Unit,
     onEditTheme: (KeyboardTheme) -> Unit,
+    onDuplicateTheme: (KeyboardTheme) -> Unit,
+    onExportThemeJson: (KeyboardTheme, Uri, (Result<Unit>) -> Unit) -> Unit,
+    onImportThemeJson: (Uri, (Result<KeyboardTheme>) -> Unit) -> Unit,
     onRenameTheme: (String, String) -> Unit,
     onDeleteTheme: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var selectedCategory by remember { mutableStateOf(ThemeCategory.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
+    var showSearchBar by remember { mutableStateOf(false) }
+
+    var previewTarget by remember { mutableStateOf<KeyboardTheme?>(null) }
     var renameTarget by remember { mutableStateOf<KeyboardTheme?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<KeyboardTheme?>(null) }
+    var exportTarget by remember { mutableStateOf<KeyboardTheme?>(null) }
+    var showStorageDialog by remember { mutableStateOf(false) }
+    var statusNotice by remember { mutableStateOf<String?>(null) }
 
-    val filteredThemes = remember(allThemes, selectedCategory, favoriteThemeIds) {
-        when (selectedCategory) {
-            ThemeCategory.ALL -> allThemes
-            ThemeCategory.FAVORITES -> allThemes.filter { favoriteThemeIds.contains(it.id) }
-            ThemeCategory.CUSTOM -> allThemes.filter { !it.isBuiltIn }
-            else -> allThemes.filter { it.category == selectedCategory }
+    val exportThemeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val theme = exportTarget
+        if (uri != null && theme != null) {
+            onExportThemeJson(theme, uri) { res ->
+                statusNotice = res.fold(
+                    onSuccess = {
+                        if (strings.isEnglish) "Exported \"${theme.name}\" JSON"
+                        else "\"${theme.name}\" ကို JSON အဖြစ် သိမ်းဆည်းပြီးပါပြီ"
+                    },
+                    onFailure = { err -> "Export failed: ${err.message ?: "Error"}" }
+                )
+            }
+        }
+        exportTarget = null
+    }
+
+    val importThemeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportThemeJson(uri) { res ->
+                statusNotice = res.fold(
+                    onSuccess = { imported ->
+                        if (strings.isEnglish) "Imported & applied \"${imported.name}\""
+                        else "\"${imported.name}\" ကို Import လုပ်ပြီး Apply လုပ်ပြီးပါပြီ"
+                    },
+                    onFailure = { err -> "Import failed: ${err.message ?: "Invalid theme JSON"}" }
+                )
+            }
         }
     }
 
-    val custom = filteredThemes.filter { !it.isBuiltIn }
-    val builtIn = filteredThemes.filter { it.isBuiltIn }
+    val storeTabs = remember { ThemeCategory.storeFilterTabs }
+    val promoKeyboardTheme = remember(allThemes) {
+        allThemes.firstOrNull { it.id == "purple_galaxy" }
+            ?: allThemes.firstOrNull { it.id == "neon_blue" }
+            ?: allThemes.first()
+    }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        item {
-            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+    val popularSectionThemes = remember(allThemes) {
+        allThemes.filter { it.isBuiltIn && it.isPopular }.take(2)
+    }
+    val natureSectionThemes = remember(allThemes) {
+        allThemes.filter { it.isBuiltIn && it.category == ThemeCategory.NATURE_CALM }.take(2)
+    }
+
+    val filteredThemes = remember(allThemes, selectedCategory, favoriteThemeIds, recentThemeIds, searchQuery) {
+        val catFiltered = allThemes.filter { theme ->
+            ThemePresets.matchesStoreTab(theme, selectedCategory, favoriteThemeIds, recentThemeIds)
+        }
+        val query = searchQuery.trim().lowercase()
+        if (query.isEmpty()) {
+            catFiltered
+        } else {
+            catFiltered.filter {
+                it.name.lowercase().contains(query) ||
+                    it.nameMy.lowercase().contains(query) ||
+                    it.category.labelEn.lowercase().contains(query) ||
+                    it.backdropStyle.labelEn.lowercase().contains(query)
+            }
+        }
+    }
+
+    val customThemes = filteredThemes.filter { !it.isBuiltIn }
+    val storeThemes = filteredThemes.filter { it.isBuiltIn }
+    val totalStorageUsed = storageSummary.totalCacheBytes + storageSummary.totalPhotoBytes
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val gridColumns = if (maxWidth >= 720.dp) 3 else 2
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 1. Top Header Bar matching Screen 3 (<- Theme Store  [Search] [Storage])
+            item {
+                Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (onBack != null) {
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.testTag("back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        }
+                        Text(
+                            text = strings.themeGalleryTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { showSearchBar = !showSearchBar },
+                            modifier = Modifier.testTag("theme_search_toggle")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search Themes",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 40.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .clickable { showStorageDialog = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("theme_storage_button"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Storage,
+                                contentDescription = "Theme Storage",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = ThemeStorageSummary.formatBytes(totalStorageUsed),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = showSearchBar || searchQuery.isNotEmpty()) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
+                                    }
+                                }
+                            },
+                            placeholder = { Text(strings.searchThemesHint) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .testTag("theme_search_input")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Category Filter Pills: All (solid blue), Popular, New, Free, ...
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        storeTabs.forEach { cat ->
+                            val isSel = selectedCategory == cat
+                            Row(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSel) MaterialTheme.colorScheme.primary else Color.White)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { selectedCategory = cat }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = cat.label(strings.isEnglish),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Hero Banner Card matching Screen 3 ("Premium Themes / Make your keyboard more beautiful! / Explore ->")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(8.dp, RoundedCornerShape(22.dp), ambientColor = Color(0xFF1E3A8A).copy(alpha = 0.25f))
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFF2868F6),
+                                        Color(0xFF3E34C8),
+                                        Color(0xFF1E40AF)
+                                    )
+                                )
+                            )
+                            .padding(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1.15f)) {
+                                Text(
+                                    text = if (strings.isEnglish) "Premium Themes" else "Premium Themes",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        "Make your keyboard more beautiful!"
+                                    } else {
+                                        "သင့်ကီးဘုတ်ကို ပိုမိုလှပစေဖို့ စိတ်ကြိုက်ဖန်တီးပါ"
+                                    },
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF0E38B8).copy(alpha = 0.72f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                                            .clickable { selectedCategory = ThemeCategory.PREMIUM }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (strings.isEnglish) "Explore" else "ကြည့်မည်",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.22f))
+                                            .clickable(onClick = onCreateCustomTheme)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .testTag("create_custom_theme_button"),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.Brush, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "DIY",
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .clickable { importThemeLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                            .testTag("import_theme_button"),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Import Theme", tint = Color.White, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.85f)
+                                    .graphicsLayer {
+                                        rotationZ = -8f
+                                        scaleX = 0.96f
+                                        scaleY = 0.96f
+                                    }
+                            ) {
+                                MiniKeyboardPreview(
+                                    theme = promoKeyboardTheme,
+                                    mode = KeyboardMode.ENGLISH,
+                                    heightDp = 96.dp
+                                )
+                            }
+                        }
+                    }
+
+                    if (statusNotice != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ProductSurfaceCard(contentPadding = PaddingValues(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = statusNotice!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { statusNotice = null }) {
+                                    Text(if (strings.isEnglish) "OK" else "သိပြီ")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Popular Themes & Nature Themes spotlight rows (Screen 3) when viewing ALL without search
+            if (selectedCategory == ThemeCategory.ALL && searchQuery.isBlank()) {
+                if (popularSectionThemes.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier.widthIn(max = 760.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StoreSectionHeader(
+                                title = if (strings.isEnglish) "Popular Themes" else "လူကြိုက်များ Theme များ",
+                                actionLabel = if (strings.isEnglish) "See All" else "အားလုံး",
+                                onSeeAll = { selectedCategory = ThemeCategory.POPULAR }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                popularSectionThemes.forEach { theme ->
+                                    StoreThemeGridCard(
+                                        theme = theme,
+                                        isEnglish = strings.isEnglish,
+                                        isSelected = theme.id == activeThemeId,
+                                        onApply = { onApplyTheme(theme.id) },
+                                        onPreview = { previewTarget = theme },
+                                        modifier = Modifier.weight(1f),
+                                        applyTagSuffix = "_popular"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (natureSectionThemes.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier.widthIn(max = 760.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StoreSectionHeader(
+                                title = if (strings.isEnglish) "Nature Themes" else "သဘာဝ Theme များ",
+                                actionLabel = if (strings.isEnglish) "See All" else "အားလုံး",
+                                onSeeAll = { selectedCategory = ThemeCategory.NATURE_CALM }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                natureSectionThemes.forEach { theme ->
+                                    StoreThemeGridCard(
+                                        theme = theme,
+                                        isEnglish = strings.isEnglish,
+                                        isSelected = theme.id == activeThemeId,
+                                        onApply = { onApplyTheme(theme.id) },
+                                        onPreview = { previewTarget = theme },
+                                        modifier = Modifier.weight(1f),
+                                        applyTagSuffix = "_nature"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Empty State
+            if (filteredThemes.isEmpty()) {
+                item {
+                    Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                        ProductSurfaceCard {
+                            Text(
+                                text = when (selectedCategory) {
+                                    ThemeCategory.FAVORITES ->
+                                        if (strings.isEnglish) "No favorite themes yet" else "အနှစ်သက်ဆုံး Theme မရွေးရသေးပါ"
+                                    ThemeCategory.CUSTOM ->
+                                        if (strings.isEnglish) "No custom themes yet" else "ကိုယ်ပိုင် Theme မဖန်တီးရသေးပါ"
+                                    else ->
+                                        if (strings.isEnglish) "No matching themes found" else "ဤအမျိုးအစားတွင် Theme မတွေ့ပါ"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (strings.isEnglish) {
+                                    "Tap any theme to preview & favorite it, or tap DIY to design your own."
+                                } else {
+                                    "Theme ကတ်ကို နှိပ်၍ စမ်းသပ်/Favorite လုပ်နိုင်ပြီး DIY ဖြင့် ကိုယ်ပိုင်ဖန်တီးနိုင်ပါသည်။"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Custom / Photo Themes Section
+            if (customThemes.isNotEmpty()) {
+                item {
+                    Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                        StoreSectionHeader(
+                            title = if (strings.isEnglish) "My Custom Themes (${customThemes.size})" else "ကိုယ်ပိုင် Theme များ (${customThemes.size})",
+                            actionLabel = if (strings.isEnglish) "+ Create" else "+ အသစ်",
+                            onSeeAll = onCreateCustomTheme
+                        )
+                    }
+                }
+
+                items(customThemes.chunked(gridColumns), key = { row -> "custom_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowThemes.forEach { theme ->
+                            StoreThemeGridCard(
+                                theme = theme,
+                                isEnglish = strings.isEnglish,
+                                isSelected = theme.id == activeThemeId,
+                                onApply = { onApplyTheme(theme.id) },
+                                onPreview = { previewTarget = theme },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(gridColumns - rowThemes.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // 5. All / Filtered Store Grid
+            if (storeThemes.isNotEmpty()) {
+                item {
+                    Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                        StoreSectionHeader(
+                            title = if (strings.isEnglish) {
+                                "${selectedCategory.label(true)} Themes (${storeThemes.size})"
+                            } else {
+                                "${selectedCategory.label(false)} (${storeThemes.size})"
+                            },
+                            actionLabel = null,
+                            onSeeAll = {}
+                        )
+                    }
+                }
+
+                items(storeThemes.chunked(gridColumns), key = { row -> "store_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowThemes.forEach { theme ->
+                            StoreThemeGridCard(
+                                theme = theme,
+                                isEnglish = strings.isEnglish,
+                                isSelected = theme.id == activeThemeId,
+                                onApply = { onApplyTheme(theme.id) },
+                                onPreview = { previewTarget = theme },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(gridColumns - rowThemes.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Interactive Preview & Studio Dialog
+    previewTarget?.let { theme ->
+        val isDownloaded = !theme.isPremiumPack || storageSummary.downloadedPackIds.contains(theme.id)
+        val isSelected = theme.id == activeThemeId
+        val isFav = favoriteThemeIds.contains(theme.id)
+
+        AlertDialog(
+            onDismissRequest = { previewTarget = null },
+            title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -113,147 +663,215 @@ fun ThemeGalleryScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Theme ပြခန်း",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
+                            text = theme.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Built-in Theme (၁၀) မျိုးနှင့် ကိုယ်ပိုင် Theme များ",
+                            text = "${theme.category.label(strings.isEnglish)} • ${theme.backdropStyle.label(strings.isEnglish)} • ${storageSummary.formattedSizeFor(theme)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Primary3DButton(
-                        onClick = onCreateCustomTheme,
-                        modifier = Modifier.testTag("create_custom_theme_button")
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("အသစ်ဖန်တီး")
+                    IconButton(onClick = { onToggleFavoriteTheme(theme.id) }) {
+                        Icon(
+                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (isFav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Category filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ThemeCategory.entries.forEach { cat ->
-                        val isSel = selectedCategory == cat
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSel) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainer
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InteractiveKeyboardPreview(theme = theme)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Secondary3DButton(
+                            onClick = {
+                                previewTarget = null
+                                onEditTheme(
+                                    if (theme.isBuiltIn) {
+                                        theme.copy(id = "", isBuiltIn = false, name = "${theme.name} Custom", category = ThemeCategory.CUSTOM)
+                                    } else {
+                                        theme
+                                    }
                                 )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    shape = CircleShape
-                                )
-                                .clickable { selectedCategory = cat }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            },
+                            height = 40.dp
                         ) {
-                            Text(
-                                text = cat.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
+                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (theme.isBuiltIn) "Studio" else "Edit")
+                        }
+                        Secondary3DButton(
+                            onClick = {
+                                onDuplicateTheme(theme)
+                                previewTarget = null
+                            },
+                            height = 40.dp
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Copy")
+                        }
+                        Secondary3DButton(
+                            onClick = {
+                                exportTarget = theme
+                                exportThemeLauncher.launch("${theme.name.lowercase().replace(' ', '_')}.json")
+                            },
+                            height = 40.dp
+                        ) {
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Export")
+                        }
+                        if (!theme.isBuiltIn) {
+                            Secondary3DButton(
+                                onClick = {
+                                    previewTarget = null
+                                    renameTarget = theme
+                                    renameText = theme.name
+                                },
+                                height = 40.dp
+                            ) { Text("Rename") }
+                            Secondary3DButton(
+                                onClick = {
+                                    previewTarget = null
+                                    deleteTarget = theme
+                                },
+                                height = 40.dp
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
                         }
                     }
                 }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (!isDownloaded) {
+                            onDownloadThemePack(theme) { onApplyTheme(theme.id) }
+                        } else {
+                            onApplyTheme(theme.id)
+                        }
+                        previewTarget = null
+                    },
+                    modifier = Modifier.testTag("preview_apply_theme_button")
+                ) {
+                    Text(
+                        when {
+                            isSelected -> if (strings.isEnglish) "Active Theme" else "အသုံးပြုနေသည်"
+                            !isDownloaded -> if (strings.isEnglish) "Download & Apply" else "Download ၍ Apply"
+                            else -> if (strings.isEnglish) "Apply to Keyboard" else "ကီးဘုတ်တွင် အသုံးပြုမည်"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { previewTarget = null }) {
+                    Text(if (strings.isEnglish) "Close" else "ပိတ်မည်")
+                }
             }
-        }
+        )
+    }
 
-        if (filteredThemes.isEmpty()) {
-            item {
-                Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    ProductSurfaceCard {
+    if (showStorageDialog) {
+        AlertDialog(
+            onDismissRequest = { showStorageDialog = false },
+            title = {
+                Text(
+                    text = if (strings.isEnglish) "Theme Cache & Storage" else "Theme Cache နှင့် သိုလှောင်မှု",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (strings.isEnglish) {
+                            "Built-in themes work offline. Cached theme packs and background photos are stored locally."
+                        } else {
+                            "Built-in Theme များသည် Offline အသင့်ဖြစ်ပြီး Download ထားသော Theme Pack များနှင့် ဓာတ်ပုံများကို ဖုန်းထဲတွင် သိမ်းဆည်းထားပါသည်။"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ProductSurfaceCard(contentPadding = PaddingValues(12.dp)) {
                         Text(
-                            text = if (selectedCategory == ThemeCategory.FAVORITES) {
-                                "အနှစ်သက်ဆုံး Theme မရွေးရသေးပါ"
-                            } else {
-                                "ဤအမျိုးအစားတွင် Theme မရှိသေးပါ"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            text = "${if (strings.isEnglish) "Downloaded Packs" else "Download ထားသော Pack"}: ${storageSummary.downloadedPackIds.size} (${ThemeStorageSummary.formatBytes(storageSummary.totalCacheBytes)})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Theme ကတ်ပေါ်ရှိ နှလုံးပုံ (Favorite) ကို နှိပ်၍ သို့မဟုတ် Theme အသစ် ဖန်တီး၍ စုစည်းနိုင်ပါသည်။",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "${if (strings.isEnglish) "Custom Photos" else "ကိုယ်ပိုင်ဓာတ်ပုံများ"}: ${ThemeStorageSummary.formatBytes(storageSummary.totalPhotoBytes)}",
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
+                    storageSummary.downloadedPackIds.forEach { packId ->
+                        val theme = ThemePresets.findById(packId)
+                        val bytes = storageSummary.packSizeBytesById[packId] ?: 0L
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${theme.name} (${ThemeStorageSummary.formatBytes(bytes)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (packId != activeThemeId) {
+                                TextButton(onClick = { onRemoveThemePack(packId) }) {
+                                    Text(if (strings.isEnglish) "Remove" else "ဖယ်")
+                                }
+                            } else {
+                                Text(
+                                    text = "Active",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearThemeCache { freed ->
+                            statusNotice = if (strings.isEnglish) {
+                                "Cleared ${ThemeStorageSummary.formatBytes(freed)} of cached theme packs."
+                            } else {
+                                "Cache ${ThemeStorageSummary.formatBytes(freed)} ကို ရှင်းလင်းပြီးပါပြီ။"
+                            }
+                        }
+                        showStorageDialog = false
+                    },
+                    modifier = Modifier.testTag("clear_theme_cache_button")
+                ) {
+                    Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (strings.isEnglish) "Clear Cache" else "Cache ရှင်းမည်")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStorageDialog = false }) {
+                    Text(if (strings.isEnglish) "Close" else "ပိတ်မည်")
                 }
             }
-        }
-
-        if (custom.isNotEmpty()) {
-            item {
-                Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    Text(
-                        text = "ကိုယ်ပိုင် Theme များ (${custom.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            items(custom, key = { it.id }) { theme ->
-                Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    ThemeGalleryCard(
-                        theme = theme,
-                        isSelected = theme.id == activeThemeId,
-                        isFavorite = favoriteThemeIds.contains(theme.id),
-                        onApply = { onApplyTheme(theme.id) },
-                        onToggleFavorite = { onToggleFavoriteTheme(theme.id) },
-                        onEdit = { onEditTheme(theme) },
-                        onRename = {
-                            renameTarget = theme
-                            renameText = theme.name
-                        },
-                        onDelete = { deleteTarget = theme }
-                    )
-                }
-            }
-        }
-
-        if (builtIn.isNotEmpty()) {
-            item {
-                Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    Text(
-                        text = "Built-in Theme များ",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            items(builtIn, key = { it.id }) { theme ->
-                Column(modifier = Modifier.widthIn(max = 600.dp)) {
-                    ThemeGalleryCard(
-                        theme = theme,
-                        isSelected = theme.id == activeThemeId,
-                        isFavorite = favoriteThemeIds.contains(theme.id),
-                        onApply = { onApplyTheme(theme.id) },
-                        onToggleFavorite = { onToggleFavoriteTheme(theme.id) },
-                        onEdit = { onEditTheme(theme.copy(id = "", isBuiltIn = false, name = "${theme.name} Custom", category = ThemeCategory.CUSTOM)) },
-                        onRename = null,
-                        onDelete = null
-                    )
-                }
-            }
-        }
+        )
     }
 
     renameTarget?.let { target ->
@@ -299,81 +917,148 @@ fun ThemeGalleryScreen(
 }
 
 @Composable
-private fun ThemeGalleryCard(
-    theme: KeyboardTheme,
-    isSelected: Boolean,
-    isFavorite: Boolean,
-    onApply: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onEdit: () -> Unit,
-    onRename: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+private fun StoreSectionHeader(
+    title: String,
+    actionLabel: String?,
+    onSeeAll: () -> Unit
 ) {
-    ProductSurfaceCard(contentPadding = PaddingValues(14.dp)) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF0B193C)
+        )
+        if (!actionLabel.isNullOrBlank()) {
+            Row(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onSeeAll)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreThemeGridCard(
+    theme: KeyboardTheme,
+    isEnglish: Boolean,
+    isSelected: Boolean,
+    onApply: () -> Unit,
+    onPreview: () -> Unit,
+    modifier: Modifier = Modifier,
+    applyTagSuffix: String = ""
+) {
+    val tierLabel = if (theme.isPremiumPack) "Premium" else "Free"
+    val tierColor = if (theme.isPremiumPack) Color(0xFFD97706) else Color(0xFF16A34A)
+    ProductSurfaceCard(
+        onClick = onPreview,
+        contentPadding = PaddingValues(8.dp),
+        modifier = modifier
+            .then(
+                if (isSelected) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .testTag("theme_card_${theme.id}$applyTagSuffix")
+    ) {
+        MiniKeyboardPreview(
+            theme = theme,
+            mode = KeyboardMode.ENGLISH,
+            heightDp = 112.dp
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = theme.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (theme.nameMy != theme.name) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = theme.nameMy,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = tierLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tierColor
                     )
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = StatusSuccess,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (isEnglish) "Active" else "သုံးနေ",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = StatusSuccess,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
-            if (isSelected) {
-                StatusBadge(tone = StatusTone.SUCCESS, text = "Active")
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Favorite ဖယ်ရန်" else "Favorite ထည့်ရန်",
-                    tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        MiniKeyboardPreview(theme = theme)
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Primary3DButton(
+            // 48dp touch target IconButton wrapping 36dp circular blue download/apply button matching Screen 3
+            IconButton(
                 onClick = onApply,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.testTag("apply_theme_${theme.id}$applyTagSuffix")
             ) {
-                if (isSelected) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(if (isSelected) "Applied" else "Apply")
-            }
-            Secondary3DButton(onClick = onEdit) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Customize", modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(if (theme.isBuiltIn) "Customize" else "Edit")
-            }
-            if (onRename != null) {
-                IconButton(onClick = onRename) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Rename")
-                }
-            }
-            if (onDelete != null) {
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .shadow(3.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) {
+                                Brush.verticalGradient(listOf(Color(0xFF10B981), Color(0xFF059669)))
+                            } else {
+                                Brush.verticalGradient(listOf(Color(0xFF3182FF), Color(0xFF0E47E3)))
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.ArrowDownward,
+                        contentDescription = if (isSelected) "Applied" else "Apply ${theme.name}",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -383,11 +1068,12 @@ private fun ThemeGalleryCard(
 @Composable
 fun ThemeEditorScreen(
     initialTheme: KeyboardTheme,
-    onImportPhoto: (android.net.Uri, (String?) -> Unit) -> Unit,
+    onImportPhoto: (Uri, (String?) -> Unit) -> Unit,
     onSaveAndApply: (KeyboardTheme) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val defaultDraft = remember(initialTheme.id) {
         if (initialTheme.isBuiltIn) {
             initialTheme.copy(
@@ -401,6 +1087,7 @@ fun ThemeEditorScreen(
         }
     }
     var draft by remember(initialTheme.id) { mutableStateOf(defaultDraft) }
+    var interactivePreview by remember { mutableStateOf(true) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -415,20 +1102,23 @@ fun ThemeEditorScreen(
     }
 
     val bgPalette = listOf(
-        0xFF0B1220, 0xFF0E1015, 0xFF050608, 0xFF140A26, 0xFF0A1E3A,
-        0xFF09090B, 0xFF1E1B4B, 0xFFFCE7F3, 0xFFF8FAFC
+        0xFF0B1220, 0xFF000000, 0xFF0E1015, 0xFF140A26, 0xFF0A1E3A,
+        0xFF0F2922, 0xFF1E1B4B, 0xFF24090B, 0xFFFCE7F3, 0xFFF8FAFC
     )
     val keyPalette = listOf(
-        0xFF1E2D4A, 0xFF232834, 0xFF151821, 0xFF2D1654, 0xFF1B457A,
-        0xFF1C1914, 0xFFFFFFFF, 0xFFFFF5FA, 0xFF0F172A
+        0xFF1E2D4A, 0xFF111111, 0xFF232834, 0xFF2D1654, 0xFF1B457A,
+        0xFF1C3B31, 0xFF361115, 0xFFFFFFFF, 0xFFFFF5FA, 0xFFE2E8F0
+    )
+    val borderPalette = listOf<Long>(
+        0x26FFFFFFL, 0x66BAE6FDL, 0xCC00F5D4L, 0x99FBBF24L, 0xFFF472B6L, 0xFF111827L
     )
     val textPalette = listOf(
         0xFFF8FAFC, 0xFFFDE68A, 0xFF38BDF8, 0xFFC084FC,
-        0xFF0F172A, 0xFF500724, 0xFF10B981
+        0xFF0F172A, 0xFF500724, 0xFF10B981, 0xFF1E293B
     )
     val accentPalette = listOf(
-        0xFF0369A1, 0xFF38BDF8, 0xFFF59E0B, 0xFFC084FC,
-        0xFFDB2777, 0xFF10B981, 0xFFEF4444
+        0xFF1652F0, 0xFF38BDF8, 0xFFF59E0B, 0xFFC084FC,
+        0xFFEC4899, 0xFF10B981, 0xFFF43F5E, 0xFFD97706
     )
 
     LazyColumn(
@@ -438,35 +1128,44 @@ fun ThemeEditorScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
-            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+            Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Theme Editor",
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = strings.titleThemeEditor,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    TertiaryTextButton(onClick = { draft = defaultDraft }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Draft")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TertiaryTextButton(onClick = { interactivePreview = !interactivePreview }) {
+                            Text(if (interactivePreview) "Compact" else "Live Test")
+                        }
+                        TertiaryTextButton(onClick = { draft = defaultDraft }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reset")
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                MiniKeyboardPreview(theme = draft)
+                if (interactivePreview) {
+                    InteractiveKeyboardPreview(theme = draft)
+                } else {
+                    MiniKeyboardPreview(theme = draft)
+                }
             }
         }
 
         item {
-            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+            Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 ProductSurfaceCard {
                     OutlinedTextField(
                         value = draft.name,
                         onValueChange = { draft = draft.copy(name = it, nameMy = it) },
-                        label = { Text("Theme အမည်") },
+                        label = { Text("Theme Name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -485,13 +1184,115 @@ fun ThemeEditorScreen(
                         ) {
                             Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("ဓာတ်ပုံနောက်ခံ ရွေးရန်")
+                            Text(if (strings.isEnglish) "Pick Photo Background" else "ဓာတ်ပုံနောက်ခံ ရွေးရန်")
                         }
                         if (!draft.backgroundPhotoPath.isNullOrBlank()) {
                             Secondary3DButton(
                                 onClick = { draft = draft.copy(backgroundPhotoPath = null) }
                             ) {
-                                Text("ဓာတ်ပုံဖယ်")
+                                Text(if (strings.isEnglish) "Remove" else "ဖယ်မည်")
+                            }
+                        }
+                    }
+                    if (!draft.backgroundPhotoPath.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Center Crop Photo", style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = draft.backgroundCropCenter,
+                                onCheckedChange = { draft = draft.copy(backgroundCropCenter = it) }
+                            )
+                        }
+                        ThemeSlider("Photo Blur", draft.backgroundBlurDp, 0f..16f, suffix = "dp") {
+                            draft = draft.copy(backgroundBlurDp = it)
+                        }
+                        ThemeSlider("Photo Dim Overlay", draft.backgroundDimAlpha, 0f..0.85f) {
+                            draft = draft.copy(backgroundDimAlpha = it)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(modifier = Modifier.widthIn(max = 640.dp)) {
+                ProductSurfaceCard {
+                    Text(
+                        text = if (strings.isEnglish) "Backdrop Style & Key Animation" else "နောက်ခံ Effect နှင့် Animation",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeBackdropStyle.entries.forEach { effect ->
+                            val selected = draft.backdropStyle == effect
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { draft = draft.copy(backdropStyle = effect) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = effect.label(strings.isEnglish),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = if (strings.isEnglish) "Key Press Animation" else "ခလုတ်နှိပ် Animation",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        KeyPressAnimationStyle.entries.forEach { anim ->
+                            val selected = draft.pressAnimation == anim
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { draft = draft.copy(pressAnimation = anim) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = anim.label(strings.isEnglish),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
                     }
@@ -500,63 +1301,147 @@ fun ThemeEditorScreen(
         }
 
         item {
-            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+            Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 ProductSurfaceCard {
-                    ColorSwatchRow("နောက်ခံအရောင် (Background)", bgPalette, draft.backgroundColor) { col ->
-                        draft = draft.copy(backgroundColor = col, backgroundSecondaryColor = col)
+                    ColorSwatchRow("Background Color", bgPalette, draft.backgroundColor) { col ->
+                        draft = draft.copy(backgroundColor = col, backgroundSecondaryColor = col, toolbarColor = col)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("Key အရောင် (Key Color)", keyPalette, draft.keyColor) { col ->
-                        draft = draft.copy(keyColor = col)
+                    ColorSwatchRow("Toolbar Color", bgPalette, draft.toolbarColor) { col ->
+                        draft = draft.copy(toolbarColor = col)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("စာလုံးအရောင် (Key Text)", textPalette, draft.keyTextColor) { col ->
-                        draft = draft.copy(keyTextColor = col)
+                    ColorSwatchRow("Key Color", keyPalette, draft.keyColor) { col ->
+                        draft = draft.copy(keyColor = col, keySecondaryColor = col)
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("အထူးအရောင် (Accent / Enter)", accentPalette, draft.accentColor) { col ->
-                        draft = draft.copy(accentColor = col)
+                    ColorSwatchRow("Key Border Color", borderPalette, draft.keyBorderColor) { col ->
+                        draft = draft.copy(keyBorderColor = col)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ColorSwatchRow("Text Color", textPalette, draft.keyTextColor) { col ->
+                        draft = draft.copy(keyTextColor = col, secondaryLabelColor = col)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    ColorSwatchRow("Accent / Enter Color", accentPalette, draft.accentColor) { col ->
+                        draft = draft.copy(accentColor = col, pressedKeyColor = col)
                     }
                 }
             }
         }
 
         item {
-            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+            Column(modifier = Modifier.widthIn(max = 640.dp)) {
+                ProductSurfaceCard {
+                    Text(
+                        text = if (strings.isEnglish) "Key Shape & Font Weight" else "ခလုတ်ပုံစံနှင့် စာလုံးအထူ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        KeyShapeStyle.entries.forEach { shape ->
+                            val selected = draft.keyShape == shape
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { draft = draft.copy(keyShape = shape) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = shape.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeFontWeight.entries.forEach { fw ->
+                            val selected = draft.fontWeight == fw
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { draft = draft.copy(fontWeight = fw) }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = fw.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Column(modifier = Modifier.widthIn(max = 640.dp)) {
                 ProductSurfaceCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("3D Glassmorphism အကျိုးသက်ရောက်မှု", style = MaterialTheme.typography.titleMedium)
+                        Text("3D Glassmorphism Highlight", style = MaterialTheme.typography.titleMedium)
                         Switch(
                             checked = draft.isGlassEnabled,
                             onCheckedChange = { draft = draft.copy(isGlassEnabled = it) }
                         )
                     }
-                    ThemeSlider("နောက်ခံ အလင်းဖောက် (Background Opacity)", draft.backgroundOpacity, 0.35f..1.0f) {
+                    ThemeSlider("Background Opacity", draft.backgroundOpacity, 0.35f..1.0f) {
                         draft = draft.copy(backgroundOpacity = it)
                     }
-                    ThemeSlider("Key အလင်းဖောက် (Key Opacity)", draft.keyOpacity, 0.35f..1.0f) {
+                    ThemeSlider("Key Opacity", draft.keyOpacity, 0.30f..1.0f) {
                         draft = draft.copy(keyOpacity = it)
                     }
-                    ThemeSlider("ထောင့်ကွေး (Corner Radius)", draft.cornerRadiusDp, 4f..20f, suffix = "dp") {
+                    ThemeSlider("Key Corner Radius", draft.cornerRadiusDp, 4f..20f, suffix = "dp") {
                         draft = draft.copy(cornerRadiusDp = it)
                     }
-                    ThemeSlider("Key အရွယ်အစား (Key Size)", draft.keySizeScale, 0.85f..1.15f) {
+                    ThemeSlider("Border Width", draft.keyBorderWidthDp, 0.4f..2.5f, suffix = "dp") {
+                        draft = draft.copy(keyBorderWidthDp = it)
+                    }
+                    ThemeSlider("Key Size Scale", draft.keySizeScale, 0.85f..1.15f) {
                         draft = draft.copy(keySizeScale = it)
                     }
-                    ThemeSlider("ကီးဘုတ်အမြင့် (Keyboard Height)", draft.keyboardHeightDp, 215f..325f, suffix = "dp") {
+                    ThemeSlider("Keyboard Height", draft.keyboardHeightDp, 215f..325f, suffix = "dp") {
                         draft = draft.copy(keyboardHeightDp = it)
                     }
-                    ThemeSlider("စာလုံးအရွယ် (Font Size)", draft.fontSizeSp, 15f..24f, suffix = "sp") {
+                    ThemeSlider("Font Size", draft.fontSizeSp, 15f..24f, suffix = "sp") {
                         draft = draft.copy(fontSizeSp = it)
                     }
-                    ThemeSlider("အရိပ်အနက် (Shadow Intensity)", draft.shadowIntensity, 0f..1f) {
+                    ThemeSlider("Key Shadow", draft.shadowIntensity, 0f..1f) {
                         draft = draft.copy(shadowIntensity = it)
                     }
-                    ThemeSlider("Key ကြားအကွာအဝေး (Key Spacing)", draft.keySpacingDp, 2f..8f, suffix = "dp") {
+                    ThemeSlider("Key Spacing", draft.keySpacingDp, 2f..8f, suffix = "dp") {
                         draft = draft.copy(keySpacingDp = it)
                     }
                 }
@@ -566,7 +1451,7 @@ fun ThemeEditorScreen(
         item {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = 640.dp)
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -574,7 +1459,7 @@ fun ThemeEditorScreen(
                     onClick = onBack,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("ပယ်ဖျက်")
+                    Text(if (strings.isEnglish) "Cancel" else "ပယ်ဖျက်")
                 }
                 Primary3DButton(
                     onClick = {
@@ -582,12 +1467,10 @@ fun ThemeEditorScreen(
                         onSaveAndApply(draft.copy(name = validName, nameMy = validName, category = ThemeCategory.CUSTOM))
                     },
                     modifier = Modifier
-                        .weight(1.5f)
+                        .weight(1.6f)
                         .testTag("save_theme_button")
                 ) {
-                    Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("သိမ်း၍ Apply")
+                    Text(if (strings.isEnglish) "Apply Changes ✓" else "ပြောင်းလဲမှု သိမ်းမည် ✓")
                 }
             }
         }
@@ -629,7 +1512,7 @@ private fun ColorSwatchRow(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Selected",
-                            tint = if (hex == 0xFFFFFFFF || hex == 0xFFF8FAFC || hex == 0xFFFCE7F3 || hex == 0xFFFFF5FA) Color.Black else Color.White,
+                            tint = if (hex == 0xFFFFFFFF || hex == 0xFFF8FAFC || hex == 0xFFFCE7F3 || hex == 0xFFFFF5FA || hex == 0xFFFFFBF2 || hex == 0xFFE2E8F0) Color.Black else Color.White,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -655,6 +1538,8 @@ private fun ThemeSlider(
             Text(text = label, style = MaterialTheme.typography.bodyMedium)
             val display = if (suffix.isEmpty()) {
                 "${(value * 100).roundToInt()}%"
+            } else if (suffix == "dp" && value < 5f) {
+                "${(value * 10).roundToInt() / 10f}$suffix"
             } else {
                 "${value.roundToInt()}$suffix"
             }

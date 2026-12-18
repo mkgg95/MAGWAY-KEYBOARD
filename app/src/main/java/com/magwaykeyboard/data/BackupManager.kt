@@ -2,8 +2,12 @@ package com.magwaykeyboard.data
 
 import com.magwaykeyboard.keyboard.KeyboardLanguage
 import com.magwaykeyboard.settings.KeyboardSettings
+import com.magwaykeyboard.theme.KeyPressAnimationStyle
+import com.magwaykeyboard.theme.KeyShapeStyle
 import com.magwaykeyboard.theme.KeyboardTheme
+import com.magwaykeyboard.theme.ThemeBackdropStyle
 import com.magwaykeyboard.theme.ThemeCategory
+import com.magwaykeyboard.theme.ThemeFontWeight
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,8 +32,10 @@ object BackupManager {
         root.put("exportedAt", System.currentTimeMillis())
 
         val s = JSONObject().apply {
+            put("appUiLanguage", settings.appUiLanguage)
             put("selectedThemeId", settings.selectedThemeId)
             put("favoriteThemeIds", JSONArray(settings.favoriteThemeIds))
+            put("recentThemeIds", JSONArray(settings.recentThemeIds))
             put("keyboardHeightDp", settings.keyboardHeightDp.toDouble())
             put("keySizeScale", settings.keySizeScale.toDouble())
             put("fontSizeSp", settings.fontSizeSp.toDouble())
@@ -42,13 +48,22 @@ object BackupManager {
             put("longPressDurationMs", settings.longPressDurationMs)
             put("autoCapitalizationEnabled", settings.autoCapitalizationEnabled)
             put("doubleSpacePeriodEnabled", settings.doubleSpacePeriodEnabled)
+            put("autoInsertSpaceEnabled", settings.autoInsertSpaceEnabled)
             put("soundEnabled", settings.soundEnabled)
             put("soundVolume", settings.soundVolume.toDouble())
             put("vibrationEnabled", settings.vibrationEnabled)
             put("vibrationIntensity", settings.vibrationIntensity)
+            put("keyPressAnimationEnabled", settings.keyPressAnimationEnabled)
+            put("animationSpeedPercent", settings.animationSpeedPercent)
             put("suggestionsEnabled", settings.suggestionsEnabled)
+            put("nextWordSuggestionsEnabled", settings.nextWordSuggestionsEnabled)
             put("autoCorrectEnabled", settings.autoCorrectEnabled)
+            put("spellCheckingEnabled", settings.spellCheckingEnabled)
             put("emojiSuggestionsEnabled", settings.emojiSuggestionsEnabled)
+            put("suggestionLanguage", settings.suggestionLanguage)
+            put("voiceLanguageCode", settings.voiceLanguageCode)
+            put("toolbarEnabled", settings.toolbarEnabled)
+            put("toolbarItems", JSONArray(settings.toolbarItems))
             put("clipboardHistoryEnabled", settings.clipboardHistoryEnabled)
             put("defaultMyanmarDigits", settings.defaultMyanmarDigits)
             put("defaultEmojiSkinTone", settings.defaultEmojiSkinTone)
@@ -56,8 +71,13 @@ object BackupManager {
             put("activeLanguage", settings.activeLanguage)
             put("enabledLanguages", JSONArray(settings.enabledLanguages))
             put("japaneseKatakana", settings.japaneseKatakana)
+            put("showLanguageOnSpacebar", settings.showLanguageOnSpacebar)
+            put("globeKeyEnabled", settings.globeKeyEnabled)
+            put("myanmarLayoutStyle", settings.myanmarLayoutStyle)
+            put("keyShadowEnabled", settings.keyShadowEnabled)
             put("highContrastMode", settings.highContrastMode)
             put("reducedMotion", settings.reducedMotion)
+            put("performanceMode", settings.performanceMode)
         }
         root.put("settings", s)
 
@@ -81,10 +101,24 @@ object BackupManager {
                     put("name", t.name)
                     put("backgroundColor", t.backgroundColor)
                     put("backgroundSecondaryColor", t.backgroundSecondaryColor)
+                    put("backgroundBlurDp", t.backgroundBlurDp.toDouble())
+                    put("backgroundDimAlpha", t.backgroundDimAlpha.toDouble())
+                    put("backgroundCropCenter", t.backgroundCropCenter)
                     put("keyColor", t.keyColor)
+                    put("keySecondaryColor", t.keySecondaryColor)
+                    put("keyBorderColor", t.keyBorderColor)
+                    put("keyBorderWidthDp", t.keyBorderWidthDp.toDouble())
                     put("specialKeyColor", t.specialKeyColor)
+                    put("toolbarColor", t.toolbarColor)
                     put("keyTextColor", t.keyTextColor)
+                    put("secondaryLabelColor", t.secondaryLabelColor)
                     put("accentColor", t.accentColor)
+                    put("pressedKeyColor", t.pressedKeyColor)
+                    put("pressedScale", t.pressedScale.toDouble())
+                    put("keyShape", t.keyShape.name)
+                    put("fontWeight", t.fontWeight.name)
+                    put("backdropStyle", t.backdropStyle.name)
+                    put("pressAnimation", t.pressAnimation.name)
                     put("backgroundOpacity", t.backgroundOpacity.toDouble())
                     put("keyOpacity", t.keyOpacity.toDouble())
                     put("cornerRadiusDp", t.cornerRadiusDp.toDouble())
@@ -116,13 +150,23 @@ object BackupManager {
             List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
         }.orEmpty()
 
+        val recentThemes = s.optJSONArray("recentThemeIds")?.let { arr ->
+            List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
+        }.orEmpty()
+
+        val toolbarItems = s.optJSONArray("toolbarItems")?.let { arr ->
+            List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
+        }.orEmpty().ifEmpty { KeyboardSettings.DEFAULT_TOOLBAR_ITEMS }
+
         val favEmojis = s.optJSONArray("favoriteEmojis")?.let { arr ->
             List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
         }.orEmpty()
 
         val settings = KeyboardSettings(
+            appUiLanguage = s.optString("appUiLanguage", "my").let { if (it == "en") "en" else "my" },
             selectedThemeId = s.optString("selectedThemeId", "liquid_3d_glass"),
             favoriteThemeIds = favThemes,
+            recentThemeIds = recentThemes,
             keyboardHeightDp = s.optDouble("keyboardHeightDp", 258.0).toFloat(),
             keySizeScale = s.optDouble("keySizeScale", 1.0).toFloat(),
             fontSizeSp = s.optDouble("fontSizeSp", 19.0).toFloat(),
@@ -135,13 +179,22 @@ object BackupManager {
             longPressDurationMs = s.optInt("longPressDurationMs", 360),
             autoCapitalizationEnabled = s.optBoolean("autoCapitalizationEnabled", true),
             doubleSpacePeriodEnabled = s.optBoolean("doubleSpacePeriodEnabled", true),
+            autoInsertSpaceEnabled = s.optBoolean("autoInsertSpaceEnabled", true),
             soundEnabled = s.optBoolean("soundEnabled", true),
-            soundVolume = s.optDouble("soundVolume", 0.65).toFloat(),
+            soundVolume = s.optDouble("soundVolume", 0.70).toFloat(),
             vibrationEnabled = s.optBoolean("vibrationEnabled", true),
-            vibrationIntensity = s.optInt("vibrationIntensity", 45),
+            vibrationIntensity = s.optInt("vibrationIntensity", 60),
+            keyPressAnimationEnabled = s.optBoolean("keyPressAnimationEnabled", true),
+            animationSpeedPercent = s.optInt("animationSpeedPercent", 50),
             suggestionsEnabled = s.optBoolean("suggestionsEnabled", true),
-            autoCorrectEnabled = s.optBoolean("autoCorrectEnabled", false),
+            nextWordSuggestionsEnabled = s.optBoolean("nextWordSuggestionsEnabled", true),
+            autoCorrectEnabled = s.optBoolean("autoCorrectEnabled", true),
+            spellCheckingEnabled = s.optBoolean("spellCheckingEnabled", true),
             emojiSuggestionsEnabled = s.optBoolean("emojiSuggestionsEnabled", true),
+            suggestionLanguage = s.optString("suggestionLanguage", "my"),
+            voiceLanguageCode = s.optString("voiceLanguageCode", "my-MM"),
+            toolbarEnabled = s.optBoolean("toolbarEnabled", true),
+            toolbarItems = toolbarItems,
             clipboardHistoryEnabled = s.optBoolean("clipboardHistoryEnabled", true),
             defaultMyanmarDigits = s.optBoolean("defaultMyanmarDigits", false),
             defaultEmojiSkinTone = s.optString("defaultEmojiSkinTone", ""),
@@ -149,8 +202,13 @@ object BackupManager {
             activeLanguage = s.optString("activeLanguage", KeyboardLanguage.MYANMAR.code),
             enabledLanguages = enabledLangs,
             japaneseKatakana = s.optBoolean("japaneseKatakana", false),
+            showLanguageOnSpacebar = s.optBoolean("showLanguageOnSpacebar", true),
+            globeKeyEnabled = s.optBoolean("globeKeyEnabled", true),
+            myanmarLayoutStyle = s.optString("myanmarLayoutStyle", "STANDARD"),
+            keyShadowEnabled = s.optBoolean("keyShadowEnabled", true),
             highContrastMode = s.optBoolean("highContrastMode", false),
-            reducedMotion = s.optBoolean("reducedMotion", false)
+            reducedMotion = s.optBoolean("reducedMotion", false),
+            performanceMode = s.optBoolean("performanceMode", false)
         )
 
         val wordsArr = root.optJSONArray("personalWords") ?: JSONArray()
@@ -175,6 +233,10 @@ object BackupManager {
             for (i in 0 until themesArr.length()) {
                 val obj = themesArr.getJSONObject(i)
                 val name = obj.optString("name", "Restored Theme").ifBlank { "Restored Theme" }
+                val bgColor = obj.optLong("backgroundColor", 0xFF0B1220)
+                val keyColor = obj.optLong("keyColor", 0xFF1E2D4A)
+                val keyTextColor = obj.optLong("keyTextColor", 0xFFF8FAFC)
+                val accentColor = obj.optLong("accentColor", 0xFF38BDF8)
                 add(
                     KeyboardTheme(
                         id = obj.optString("id", ""),
@@ -182,13 +244,27 @@ object BackupManager {
                         nameMy = name,
                         isBuiltIn = false,
                         category = ThemeCategory.CUSTOM,
-                        backgroundColor = obj.optLong("backgroundColor", 0xFF0B1220),
+                        backgroundColor = bgColor,
                         backgroundSecondaryColor = obj.optLong("backgroundSecondaryColor", 0xFF172542),
                         backgroundPhotoPath = null,
-                        keyColor = obj.optLong("keyColor", 0xFF1E2D4A),
+                        backgroundBlurDp = obj.optDouble("backgroundBlurDp", 0.0).toFloat(),
+                        backgroundDimAlpha = obj.optDouble("backgroundDimAlpha", 0.35).toFloat(),
+                        backgroundCropCenter = obj.optBoolean("backgroundCropCenter", true),
+                        keyColor = keyColor,
+                        keySecondaryColor = obj.optLong("keySecondaryColor", keyColor),
+                        keyBorderColor = obj.optLong("keyBorderColor", 0x26FFFFFF),
+                        keyBorderWidthDp = obj.optDouble("keyBorderWidthDp", 0.8).toFloat(),
                         specialKeyColor = obj.optLong("specialKeyColor", 0xFF152038),
-                        keyTextColor = obj.optLong("keyTextColor", 0xFFF8FAFC),
-                        accentColor = obj.optLong("accentColor", 0xFF38BDF8),
+                        toolbarColor = obj.optLong("toolbarColor", bgColor),
+                        keyTextColor = keyTextColor,
+                        secondaryLabelColor = obj.optLong("secondaryLabelColor", keyTextColor),
+                        accentColor = accentColor,
+                        pressedKeyColor = obj.optLong("pressedKeyColor", accentColor),
+                        pressedScale = obj.optDouble("pressedScale", 0.94).toFloat(),
+                        keyShape = KeyShapeStyle.fromName(obj.optString("keyShape", KeyShapeStyle.ROUNDED.name)),
+                        fontWeight = ThemeFontWeight.fromName(obj.optString("fontWeight", ThemeFontWeight.NORMAL.name)),
+                        backdropStyle = ThemeBackdropStyle.fromName(obj.optString("backdropStyle", ThemeBackdropStyle.LINEAR_GRADIENT.name)),
+                        pressAnimation = KeyPressAnimationStyle.fromName(obj.optString("pressAnimation", KeyPressAnimationStyle.SCALE_SPRING.name)),
                         backgroundOpacity = obj.optDouble("backgroundOpacity", 0.94).toFloat(),
                         keyOpacity = obj.optDouble("keyOpacity", 0.82).toFloat(),
                         cornerRadiusDp = obj.optDouble("cornerRadiusDp", 12.0).toFloat(),

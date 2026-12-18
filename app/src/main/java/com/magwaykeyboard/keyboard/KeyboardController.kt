@@ -19,6 +19,9 @@ import com.magwaykeyboard.engine.HangulComposer
 import com.magwaykeyboard.engine.PinyinComposer
 import com.magwaykeyboard.engine.RomajiKanaComposer
 import com.magwaykeyboard.engine.UnicodeComposer
+import com.magwaykeyboard.engine.VoiceCapabilityInfo
+import com.magwaykeyboard.engine.VoiceState
+import com.magwaykeyboard.engine.VoiceTypingManager
 import com.magwaykeyboard.settings.KeyboardSettings
 import com.magwaykeyboard.settings.SettingsRepository
 import com.magwaykeyboard.suggestion.SuggestionEngine
@@ -101,6 +104,11 @@ class ImsInputTarget(
     }
 }
 
+private data class EditOperation(
+    val deletedText: String,
+    val insertedText: String
+)
+
 data class KeyboardUiState(
     val mode: KeyboardMode = KeyboardMode.MYANMAR,
     val activeLanguage: KeyboardLanguage = KeyboardLanguage.MYANMAR,
@@ -111,7 +119,9 @@ data class KeyboardUiState(
     val suggestions: List<String> = emptyList(),
     val isSensitiveField: Boolean = false,
     val enterLabel: String = "↵",
-    val pendingVisualE: Boolean = false
+    val pendingVisualE: Boolean = false,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false
 )
 
 class KeyboardController(
@@ -124,6 +134,13 @@ class KeyboardController(
 ) {
     private val _uiState = MutableStateFlow(KeyboardUiState())
     val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
+
+    private val voiceTypingManager = VoiceTypingManager(context)
+    val voiceState: StateFlow<VoiceState> = voiceTypingManager.state
+    val voiceCapability: StateFlow<VoiceCapabilityInfo> = voiceTypingManager.capability
+
+    private val undoStack = ArrayDeque<EditOperation>()
+    private val redoStack = ArrayDeque<EditOperation>()
 
     @Volatile
     var latestSettings: KeyboardSettings = KeyboardSettings()
@@ -179,6 +196,11 @@ class KeyboardController(
         val lang = KeyboardLanguage.fromCode(latestSettings.activeLanguage)
         val shouldAutoCap = !sensitive && !numericOnly && shouldAutoCapitalize(lang.mode)
 
+        undoStack.clear()
+        redoStack.clear()
+        voiceTypingManager.cancel()
+        voiceTypingManager.refreshCapability()
+
         _uiState.update {
             it.copy(
                 activeLanguage = lang,
@@ -190,7 +212,9 @@ class KeyboardController(
                 suggestions = emptyList(),
                 isSensitiveField = sensitive,
                 enterLabel = enterLabel,
-                pendingVisualE = false
+                pendingVisualE = false,
+                canUndo = false,
+                canRedo = false
             )
         }
         if (!sensitive) {
@@ -214,7 +238,7 @@ class KeyboardController(
             KeyType.BACKSPACE -> handleBackspace()
             KeyType.ENTER -> handleEnter()
             KeyType.SPACE -> handleSpace()
-            KeyType.LANGUAGE_SWITCH -> cycleLanguage()
+            KeyType.LANGUAGE_SWITCH -> cycleLanguage(1)
             KeyType.MODE_SWITCH -> {
                 val target = if (key.targetMode == KeyboardMode.MYANMAR &&
                     (_uiState.value.mode == KeyboardMode.SYMBOLS_1 || _uiState.value.mode == KeyboardMode.SYMBOLS_2)
@@ -245,6 +269,18 @@ class KeyboardController(
         }
     }
 
+    fun cycleLanguage(delta: Int = 1) {
+        val enabled = latestSettings.enabledLanguages
+            .map { KeyboardLanguage.fromCode(it) }
+            .distinct()
+            .ifEmpty { listOf(KeyboardLanguage.MYANMAR) }
+        if (enabled.size <= 1) return
+        val current = _uiState.value.activeLanguage
+        val currentIndex = enabled.indexOf(current).coerceAtLeast(0)
+        val nextIndex = ((currentIndex + delta) % enabled.size + enabled.size) % enabled.size
+        selectLanguage(enabled[nextIndex])
+    }
+
     fun selectLanguage(lang: KeyboardLanguage) {
         triggerFeedback(KeyType.LANGUAGE_SWITCH)
         val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(lang.mode)
@@ -268,7 +304,7 @@ class KeyboardController(
     fun commitEmoji(emoji: String) {
         triggerFeedback(KeyType.CHARACTER)
         _uiState.update { it.copy(pendingVisualE = false) }
-        inputTarget.commitText(emoji)
+        applyTextChange(deleteCount = 0, deletedText = "", commitText = emoji)
         scope.launch {
             settingsRepository.recordRecentEmoji(emoji)
         }
@@ -290,39 +326,125 @@ class KeyboardController(
 
         if (state.mode == KeyboardMode.CHINESE_PINYIN) {
             val pinyin = PinyinComposer.extractTrailingPinyin(before)
-            if (pinyin.isNotEmpty()) {
-                inputTarget.deleteSurrounding(pinyin.length, 0)
-            }
-            inputTarget.commitText(word)
+            applyTextChange(deleteCount = pinyin.length, deletedText = pinyin, commitText = word)
             _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList()) }
             return
         }
 
-        // If user tapped an emoji suggestion chip, append it after a space rather than erasing the word
         if (isEmojiSuggestion(word)) {
-            inputTarget.commitText(" $word ")
+            applyTextChange(deleteCount = 0, deletedText = "", commitText = " $word ")
             _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList()) }
             scope.launch { settingsRepository.recordRecentEmoji(word) }
             return
         }
 
         val currentToken = suggestionEngine.extractCurrentToken(before)
-        if (currentToken.isNotEmpty()) {
-            inputTarget.deleteSurrounding(currentToken.length, 0)
-        }
-        inputTarget.commitText("$word ")
+        applyTextChange(deleteCount = currentToken.length, deletedText = currentToken, commitText = "$word ")
         _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList()) }
     }
 
     fun togglePanel(panel: ActivePanel) {
         triggerFeedback(KeyType.MODE_SWITCH)
-        _uiState.update { state ->
-            val next = if (state.activePanel == panel) ActivePanel.KEYS else panel
-            state.copy(activePanel = next)
+        val currentlyOpen = _uiState.value.activePanel
+        val next = if (currentlyOpen == panel) ActivePanel.KEYS else panel
+        if (currentlyOpen == ActivePanel.VOICE && next != ActivePanel.VOICE) {
+            voiceTypingManager.cancel()
         }
-        if (_uiState.value.activePanel == ActivePanel.CLIPBOARD) {
-            captureSystemClipboardOnOpen()
+        _uiState.update { it.copy(activePanel = next) }
+        when (next) {
+            ActivePanel.CLIPBOARD -> captureSystemClipboardOnOpen()
+            ActivePanel.VOICE -> {
+                voiceTypingManager.refreshCapability()
+                if (voiceTypingManager.capability.value.hasMicPermission) {
+                    voiceTypingManager.startListening(latestSettings.voiceLanguageCode)
+                }
+            }
+            else -> Unit
         }
+    }
+
+    fun startVoiceTyping() {
+        triggerFeedback(KeyType.MODE_SWITCH)
+        voiceTypingManager.startListening(latestSettings.voiceLanguageCode)
+    }
+
+    fun stopVoiceTyping() {
+        triggerFeedback(KeyType.MODE_SWITCH)
+        voiceTypingManager.stopListening()
+    }
+
+    fun cancelVoiceTyping() {
+        triggerFeedback(KeyType.MODE_SWITCH)
+        voiceTypingManager.cancel()
+        _uiState.update { it.copy(activePanel = ActivePanel.KEYS) }
+    }
+
+    fun insertVoiceText(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        triggerFeedback(KeyType.CHARACTER)
+        val before = inputTarget.getTextBeforeCursor(2)
+        val needsLeadingSpace = before.isNotEmpty() &&
+            !before.last().isWhitespace() &&
+            !clean.startsWith("၊") &&
+            !clean.startsWith("။") &&
+            !clean.startsWith(",") &&
+            !clean.startsWith(".")
+        val finalCommit = if (needsLeadingSpace) " $clean" else clean
+        applyTextChange(deleteCount = 0, deletedText = "", commitText = finalCommit)
+        voiceTypingManager.resetToIdle()
+        _uiState.update { it.copy(activePanel = ActivePanel.KEYS, pendingVisualE = false) }
+        refreshSuggestions()
+    }
+
+    fun setVoiceLanguage(languageTag: String) {
+        triggerFeedback(KeyType.MODE_SWITCH)
+        scope.launch {
+            settingsRepository.setVoiceLanguageCode(languageTag)
+        }
+        if (voiceState.value is VoiceState.Listening) {
+            voiceTypingManager.startListening(languageTag)
+        }
+    }
+
+    fun refreshVoiceCapability() {
+        voiceTypingManager.refreshCapability()
+    }
+
+    fun undoLastEdit() {
+        if (_uiState.value.isSensitiveField || undoStack.isEmpty()) return
+        triggerFeedback(KeyType.MODE_SWITCH)
+        val op = undoStack.removeLast()
+        if (op.insertedText.isNotEmpty()) {
+            val before = inputTarget.getTextBeforeCursor(op.insertedText.length + 4)
+            if (before.endsWith(op.insertedText)) {
+                inputTarget.deleteSurrounding(op.insertedText.length, 0)
+            } else {
+                inputTarget.deleteSurrounding(op.insertedText.length.coerceAtMost(before.length), 0)
+            }
+        }
+        if (op.deletedText.isNotEmpty()) {
+            inputTarget.commitText(op.deletedText)
+        }
+        redoStack.addLast(op)
+        syncUndoRedoFlags()
+        refreshSuggestions()
+    }
+
+    fun redoLastEdit() {
+        if (_uiState.value.isSensitiveField || redoStack.isEmpty()) return
+        triggerFeedback(KeyType.MODE_SWITCH)
+        val op = redoStack.removeLast()
+        if (op.deletedText.isNotEmpty()) {
+            val before = inputTarget.getTextBeforeCursor(op.deletedText.length + 4)
+            inputTarget.deleteSurrounding(op.deletedText.length.coerceAtMost(before.length), 0)
+        }
+        if (op.insertedText.isNotEmpty()) {
+            inputTarget.commitText(op.insertedText)
+        }
+        undoStack.addLast(op)
+        syncUndoRedoFlags()
+        refreshSuggestions()
     }
 
     fun toggleMyanmarDigits() {
@@ -382,7 +504,7 @@ class KeyboardController(
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
         if (!clipText.isNullOrEmpty()) {
-            inputTarget.commitText(clipText)
+            applyTextChange(deleteCount = 0, deletedText = "", commitText = clipText)
             scope.launch {
                 clipboardRepository.saveClip(
                     text = clipText,
@@ -397,7 +519,7 @@ class KeyboardController(
 
     fun pasteClipboardItem(text: String) {
         triggerFeedback(KeyType.CHARACTER)
-        inputTarget.commitText(text)
+        applyTextChange(deleteCount = 0, deletedText = "", commitText = text)
         _uiState.update { it.copy(activePanel = ActivePanel.KEYS, pendingVisualE = false) }
     }
 
@@ -418,6 +540,35 @@ class KeyboardController(
         handleBackspace(playSound = false)
     }
 
+    fun destroy() {
+        voiceTypingManager.destroy()
+    }
+
+    private fun applyTextChange(deleteCount: Int, deletedText: String, commitText: String) {
+        if (deleteCount > 0) {
+            inputTarget.deleteSurrounding(deleteCount, 0)
+        }
+        if (commitText.isNotEmpty()) {
+            inputTarget.commitText(commitText)
+        }
+        if (!_uiState.value.isSensitiveField && (deleteCount > 0 || commitText.isNotEmpty())) {
+            if (undoStack.size >= 40) undoStack.removeFirst()
+            undoStack.addLast(EditOperation(deletedText = deletedText, insertedText = commitText))
+            redoStack.clear()
+            syncUndoRedoFlags()
+        }
+    }
+
+    private fun syncUndoRedoFlags() {
+        val allowed = !_uiState.value.isSensitiveField
+        _uiState.update {
+            it.copy(
+                canUndo = allowed && undoStack.isNotEmpty(),
+                canRedo = allowed && redoStack.isNotEmpty()
+            )
+        }
+    }
+
     private fun captureSystemClipboardOnOpen() {
         if (_uiState.value.isSensitiveField || !latestSettings.clipboardHistoryEnabled) return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -433,13 +584,12 @@ class KeyboardController(
 
     private fun handleShift() {
         _uiState.update { state ->
-            when (state.mode) {
-                KeyboardMode.ENGLISH, KeyboardMode.MALAY, KeyboardMode.INDONESIAN -> {
-                    if (!state.shifted) state.copy(shifted = true, capsLock = false)
-                    else if (!state.capsLock) state.copy(shifted = true, capsLock = true)
-                    else state.copy(shifted = false, capsLock = false)
-                }
-                else -> state.copy(shifted = !state.shifted)
+            if (isShiftCapsLockSupported(state.mode)) {
+                if (!state.shifted) state.copy(shifted = true, capsLock = false)
+                else if (!state.capsLock) state.copy(shifted = true, capsLock = true)
+                else state.copy(shifted = false, capsLock = false)
+            } else {
+                state.copy(shifted = !state.shifted)
             }
         }
     }
@@ -448,7 +598,7 @@ class KeyboardController(
         if (playSound) triggerFeedback(KeyType.BACKSPACE)
         val selected = inputTarget.getSelectedText()
         if (!selected.isNullOrEmpty()) {
-            inputTarget.deleteSurrounding(1, 0)
+            applyTextChange(deleteCount = 1, deletedText = selected, commitText = "")
             _uiState.update { it.copy(pendingVisualE = false) }
             refreshSuggestions()
             return
@@ -464,15 +614,22 @@ class KeyboardController(
         if (_uiState.value.mode == KeyboardMode.KOREAN) {
             val hangulBackspace = HangulComposer.backspace(before)
             if (hangulBackspace != null) {
-                inputTarget.deleteSurrounding(hangulBackspace.deleteBeforeCursor, 0)
-                inputTarget.commitText(hangulBackspace.commitText)
+                val removed = if (hangulBackspace.deleteBeforeCursor > 0) {
+                    before.takeLast(hangulBackspace.deleteBeforeCursor.coerceAtMost(before.length))
+                } else ""
+                applyTextChange(
+                    deleteCount = hangulBackspace.deleteBeforeCursor,
+                    deletedText = removed,
+                    commitText = hangulBackspace.commitText
+                )
                 return
             }
         }
 
         val deleteLen = BackspaceHandler.computeDeleteLength(before)
         if (deleteLen > 0) {
-            inputTarget.deleteSurrounding(deleteLen, 0)
+            val removed = before.takeLast(deleteLen.coerceAtMost(before.length))
+            applyTextChange(deleteCount = deleteLen, deletedText = removed, commitText = "")
         }
         val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(_uiState.value.mode)
         _uiState.update { it.copy(pendingVisualE = false, shifted = if (autoCap) true else it.shifted) }
@@ -488,15 +645,10 @@ class KeyboardController(
             return
         }
 
-        val isLatinMode = state.mode == KeyboardMode.ENGLISH ||
-            state.mode == KeyboardMode.MALAY ||
-            state.mode == KeyboardMode.INDONESIAN
-
-        if (isLatinMode && latestSettings.doubleSpacePeriodEnabled) {
+        if (isLatinAutoPeriodLanguage(state.mode) && latestSettings.doubleSpacePeriodEnabled) {
             val before = inputTarget.getTextBeforeCursor(4)
             if (before.length >= 2 && before.endsWith(" ") && before[before.length - 2].isLetterOrDigit()) {
-                inputTarget.deleteSurrounding(1, 0)
-                inputTarget.commitText(". ")
+                applyTextChange(deleteCount = 1, deletedText = " ", commitText = ". ")
                 val autoCap = !state.isSensitiveField && latestSettings.autoCapitalizationEnabled
                 _uiState.update { it.copy(suggestions = emptyList(), shifted = autoCap) }
                 return
@@ -511,14 +663,13 @@ class KeyboardController(
             val token = suggestionEngine.extractCurrentToken(before)
             val corrected = suggestionEngine.autoCorrectWord(token, isSensitiveField = false)
             if (corrected != null && token.isNotEmpty()) {
-                inputTarget.deleteSurrounding(token.length, 0)
-                inputTarget.commitText("$corrected ")
+                applyTextChange(deleteCount = token.length, deletedText = token, commitText = "$corrected ")
                 _uiState.update { it.copy(suggestions = emptyList()) }
                 return
             }
         }
 
-        inputTarget.commitText(" ")
+        applyTextChange(deleteCount = 0, deletedText = "", commitText = " ")
         _uiState.update { it.copy(suggestions = emptyList()) }
     }
 
@@ -527,17 +678,6 @@ class KeyboardController(
         inputTarget.performEnterAction()
         val autoCap = !state.isSensitiveField && shouldAutoCapitalize(state.mode)
         _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList(), shifted = autoCap) }
-    }
-
-    private fun cycleLanguage() {
-        val enabled = latestSettings.enabledLanguages
-            .map { KeyboardLanguage.fromCode(it) }
-            .distinct()
-            .ifEmpty { listOf(KeyboardLanguage.MYANMAR) }
-        val current = _uiState.value.activeLanguage
-        val currentIndex = enabled.indexOf(current)
-        val nextLang = enabled[(currentIndex + 1) % enabled.size]
-        selectLanguage(nextLang)
     }
 
     private fun commitCharacterInput(rawInput: String) {
@@ -550,12 +690,14 @@ class KeyboardController(
                     input = rawInput,
                     pendingVisualE = state.pendingVisualE
                 )
-                if (result.deleteBeforeCursor > 0) {
-                    inputTarget.deleteSurrounding(result.deleteBeforeCursor, 0)
-                }
-                if (result.commitText.isNotEmpty()) {
-                    inputTarget.commitText(result.commitText)
-                }
+                val deleted = if (result.deleteBeforeCursor > 0) {
+                    before.takeLast(result.deleteBeforeCursor.coerceAtMost(before.length))
+                } else ""
+                applyTextChange(
+                    deleteCount = result.deleteBeforeCursor,
+                    deletedText = deleted,
+                    commitText = result.commitText
+                )
                 _uiState.update { it.copy(pendingVisualE = result.pendingVisualE, shifted = false) }
             }
             KeyboardMode.KOREAN -> {
@@ -563,12 +705,16 @@ class KeyboardController(
                 val jamo = rawInput.firstOrNull()
                 if (jamo != null && (HangulComposer.isConsonant(jamo) || HangulComposer.isVowel(jamo))) {
                     val result = HangulComposer.compose(before, jamo)
-                    if (result.deleteBeforeCursor > 0) {
-                        inputTarget.deleteSurrounding(result.deleteBeforeCursor, 0)
-                    }
-                    inputTarget.commitText(result.commitText)
+                    val deleted = if (result.deleteBeforeCursor > 0) {
+                        before.takeLast(result.deleteBeforeCursor.coerceAtMost(before.length))
+                    } else ""
+                    applyTextChange(
+                        deleteCount = result.deleteBeforeCursor,
+                        deletedText = deleted,
+                        commitText = result.commitText
+                    )
                 } else {
-                    inputTarget.commitText(rawInput)
+                    applyTextChange(deleteCount = 0, deletedText = "", commitText = rawInput)
                 }
                 if (state.shifted) _uiState.update { it.copy(shifted = false) }
             }
@@ -579,25 +725,27 @@ class KeyboardController(
                     char = rawInput,
                     katakana = latestSettings.japaneseKatakana
                 )
-                if (result.deleteBeforeCursor > 0) {
-                    inputTarget.deleteSurrounding(result.deleteBeforeCursor, 0)
-                }
-                inputTarget.commitText(result.commitText)
-            }
-            KeyboardMode.ENGLISH, KeyboardMode.MALAY, KeyboardMode.INDONESIAN -> {
-                inputTarget.commitText(rawInput)
-                val autoCapAfterPunct = !state.isSensitiveField &&
-                    latestSettings.autoCapitalizationEnabled &&
-                    (rawInput == "." || rawInput == "!" || rawInput == "?")
-                _uiState.update {
-                    it.copy(
-                        shifted = if (state.capsLock) true else autoCapAfterPunct
-                    )
-                }
+                val deleted = if (result.deleteBeforeCursor > 0) {
+                    before.takeLast(result.deleteBeforeCursor.coerceAtMost(before.length))
+                } else ""
+                applyTextChange(
+                    deleteCount = result.deleteBeforeCursor,
+                    deletedText = deleted,
+                    commitText = result.commitText
+                )
             }
             else -> {
-                inputTarget.commitText(rawInput)
-                if (state.shifted) {
+                applyTextChange(deleteCount = 0, deletedText = "", commitText = rawInput)
+                if (isShiftCapsLockSupported(state.mode)) {
+                    val autoCapAfterPunct = !state.isSensitiveField &&
+                        latestSettings.autoCapitalizationEnabled &&
+                        (rawInput == "." || rawInput == "!" || rawInput == "?")
+                    _uiState.update {
+                        it.copy(
+                            shifted = if (state.capsLock) true else autoCapAfterPunct
+                        )
+                    }
+                } else if (state.shifted) {
                     _uiState.update { it.copy(shifted = false) }
                 }
             }
@@ -635,7 +783,7 @@ class KeyboardController(
         }
 
         val emojiMatches = if (latestSettings.emojiSuggestionsEnabled &&
-            (state.mode == KeyboardMode.MYANMAR || state.mode == KeyboardMode.ENGLISH || state.mode == KeyboardMode.MALAY || state.mode == KeyboardMode.INDONESIAN)
+            (state.mode == KeyboardMode.MYANMAR || isLatinAutoPeriodLanguage(state.mode))
         ) {
             EmojiData.suggestForText(token, skinTone = latestSettings.defaultEmojiSkinTone, limit = 2)
         } else {
@@ -646,9 +794,21 @@ class KeyboardController(
         _uiState.update { it.copy(suggestions = combined) }
     }
 
+    private fun isShiftCapsLockSupported(mode: KeyboardMode): Boolean =
+        isLatinAutoPeriodLanguage(mode) || mode == KeyboardMode.RUSSIAN
+
+    private fun isLatinAutoPeriodLanguage(mode: KeyboardMode): Boolean =
+        mode == KeyboardMode.ENGLISH ||
+            mode == KeyboardMode.MALAY ||
+            mode == KeyboardMode.INDONESIAN ||
+            mode == KeyboardMode.FRENCH ||
+            mode == KeyboardMode.SPANISH ||
+            mode == KeyboardMode.GERMAN ||
+            mode == KeyboardMode.PORTUGUESE
+
     private fun shouldAutoCapitalize(mode: KeyboardMode): Boolean {
         if (!latestSettings.autoCapitalizationEnabled) return false
-        if (mode != KeyboardMode.ENGLISH && mode != KeyboardMode.MALAY && mode != KeyboardMode.INDONESIAN) return false
+        if (!isShiftCapsLockSupported(mode)) return false
         val before = inputTarget.getTextBeforeCursor(4)
         return before.isEmpty() ||
             before.endsWith("\n") ||

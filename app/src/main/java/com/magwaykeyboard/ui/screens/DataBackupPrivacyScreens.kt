@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -35,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.magwaykeyboard.ui.LocalAppStrings
 import com.magwaykeyboard.ui.components.CompactSectionHeader
 import com.magwaykeyboard.ui.components.Destructive3DButton
 import com.magwaykeyboard.ui.components.Primary3DButton
@@ -46,6 +46,7 @@ import com.magwaykeyboard.ui.components.StatusTone
 // Category 8: Privacy & Security
 @Composable
 fun PrivacyScreen(modifier: Modifier = Modifier) {
+    val strings = LocalAppStrings.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -55,7 +56,7 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
         item {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 Text(
-                    text = "ကိုယ်ရေးလုံခြုံမှု (Privacy)",
+                    text = strings.titlePrivacy,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -64,16 +65,20 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
         item {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 ProductSurfaceCard {
-                    StatusBadge(tone = StatusTone.SUCCESS, text = "No INTERNET Permission • 100% Offline")
+                    StatusBadge(tone = StatusTone.SUCCESS, text = "No INTERNET Permission • 100% Offline Typing")
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "၁။ စာသားများကို Server သို့ မပို့ပါ",
+                        text = if (strings.isEnglish) "1. Keystrokes Never Leave Your Device" else "၁။ စာသားများကို Server သို့ မပို့ပါ",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "မကွေးကီးဘုတ်သည် 100% Offline အလုပ်လုပ်ပါသည်။ AndroidManifest တွင် INTERNET Permission ထည့်သွင်းထားခြင်းမရှိပါ။ သင်ရိုက်နှိပ်သည့် စာသားများကို မည်သည့် Server သို့မှ ပေးပို့ခြင်း၊ Logcat တွင် မှတ်တမ်းတင်ခြင်း မပြုလုပ်ပါ။",
+                        text = if (strings.isEnglish) {
+                            "MAGWAY KEYBOARD has no INTERNET permission in AndroidManifest. All typing, Unicode reordering, suggestions, and theme rendering run locally with zero telemetry or keystroke logging."
+                        } else {
+                            "မကွေးကီးဘုတ်သည် 100% Offline အလုပ်လုပ်ပါသည်။ AndroidManifest တွင် INTERNET Permission ထည့်သွင်းထားခြင်းမရှိပါ။ သင်ရိုက်နှိပ်သည့် စာသားများကို မည်သည့် Server သို့မှ ပေးပို့ခြင်း၊ Logcat တွင် မှတ်တမ်းတင်ခြင်း မပြုလုပ်ပါ။"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -84,13 +89,17 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 ProductSurfaceCard {
                     Text(
-                        text = "၂။ Password နှင့် ငွေပေးချေမှု အကွက်များ",
+                        text = if (strings.isEnglish) "2. Optional Microphone Permission (Voice Typing)" else "၂။ Voice Typing နှင့် Microphone ခွင့်ပြုချက်",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Password, PIN, Credit Card နှင့် Incognito / IME_FLAG_NO_PERSONALIZED_LEARNING အကွက်များတွင် စာလုံးအကြံပြုချက် (Suggestions)၊ Auto-correction နှင့် Clipboard History သိမ်းဆည်းမှုတို့ကို အလိုအလျောက် ပိတ်ထားပါသည်။",
+                        text = if (strings.isEnglish) {
+                            "RECORD_AUDIO is only requested when you tap Voice Typing. Speech audio is handed directly to Android's system SpeechRecognizer service and is never stored as audio files on disk by MAGWAY KEYBOARD."
+                        } else {
+                            "RECORD_AUDIO ခွင့်ပြုချက်ကို Voice Typing ခလုတ်နှိပ်သည့်အခါမှသာ တောင်းခံပါသည်။ အသံကို Android စနစ်၏ SpeechRecognizer Service သို့သာ ပေးပို့ပြီး မကွေးကီးဘုတ်မှ အသံဖိုင်အဖြစ် သိမ်းဆည်းခြင်း လုံးဝမပြုလုပ်ပါ။"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -101,13 +110,38 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 ProductSurfaceCard {
                     Text(
-                        text = "၃။ Local Storage နှင့် Uninstall အချက်အလက်",
+                        text = if (strings.isEnglish) "3. Password & Payment Field Protection" else "၃။ Password နှင့် ငွေပေးချေမှု အကွက်များ",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Theme များ၊ ကိုယ်ပိုင်အဘိဓာန်၊ Clipboard မှတ်တမ်းနှင့် ဆက်တင်များအားလုံးကို သင့်ဖုန်း၏ Local Storage (DataStore & Room Database) ထဲတွင်သာ သိမ်းဆည်းပါသည်။ Data & Backup မျက်နှာပြင်မှတဆင့် JSON File အဖြစ် ကိုယ်တိုင် Export / Import ပြုလုပ်နိုင်ပါသည်။",
+                        text = if (strings.isEnglish) {
+                            "Suggestions, Auto-correction, Undo history, and Clipboard History automatically pause in password, PIN, payment, and incognito fields."
+                        } else {
+                            "Password, PIN, Credit Card နှင့် Incognito / IME_FLAG_NO_PERSONALIZED_LEARNING အကွက်များတွင် စာလုံးအကြံပြုချက် (Suggestions)၊ Undo မှတ်တမ်းနှင့် Clipboard History သိမ်းဆည်းမှုတို့ကို အလိုအလျောက် ပိတ်ထားပါသည်။"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item {
+            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+                ProductSurfaceCard {
+                    Text(
+                        text = if (strings.isEnglish) "4. Local Storage & Backup Control" else "၄။ Local Storage နှင့် Backup ထိန်းချုပ်မှု",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (strings.isEnglish) {
+                            "Custom themes, personal dictionary words, clipboard items, and preferences live strictly in your device's local Room & DataStore storage. You can export or reset them anytime."
+                        } else {
+                            "Theme များ၊ ကိုယ်ပိုင်အဘိဓာန်၊ Clipboard မှတ်တမ်းနှင့် ဆက်တင်များအားလုံးကို သင့်ဖုန်း၏ Local Storage (DataStore & Room Database) ထဲတွင်သာ သိမ်းဆည်းပါသည်။ Data & Backup မှ JSON File အဖြစ် ကိုယ်တိုင် Export / Import ပြုလုပ်နိုင်ပါသည်။"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -130,6 +164,7 @@ fun DataBackupScreen(
     onResetAllSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusSuccess by remember { mutableStateOf(true) }
     var confirmResetAll by remember { mutableStateOf(false) }
@@ -175,12 +210,12 @@ fun DataBackupScreen(
         item {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 Text(
-                    text = "Data နှင့် Backup",
+                    text = strings.titleBackup,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "100% Offline Local JSON Backup (Cloud Sync မဟုတ်ပါ)",
+                    text = "100% Offline Local JSON Backup",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -210,7 +245,7 @@ fun DataBackupScreen(
                 CompactSectionHeader(title = "Local JSON Export / Import")
                 ProductSurfaceCard {
                     Text(
-                        text = "သိမ်းဆည်းမည့် Data များ — Personal Words: $personalWordsCount • Custom Themes: $customThemesCount • Settings",
+                        text = "Personal Words: $personalWordsCount • Custom Themes: $customThemesCount • Settings",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -241,7 +276,7 @@ fun DataBackupScreen(
                 modifier = Modifier.widthIn(max = 600.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CompactSectionHeader(title = "Data ရှင်းလင်းမှုနှင့် Reset")
+                CompactSectionHeader(title = if (strings.isEnglish) "Clear & Reset" else "Data ရှင်းလင်းမှုနှင့် Reset")
                 ProductSurfaceCard {
                     Secondary3DButton(
                         onClick = {

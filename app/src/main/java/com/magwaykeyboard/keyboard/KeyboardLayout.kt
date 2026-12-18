@@ -24,6 +24,11 @@ object KeyboardLayout {
             KeyboardMode.ARABIC -> if (shifted) arabicShiftedRows(showLanguageSwitch) else arabicUnshiftedRows(showLanguageSwitch)
             KeyboardMode.MON -> if (shifted) monShiftedRows(showLanguageSwitch) else monUnshiftedRows(showLanguageSwitch)
             KeyboardMode.SHAN -> if (shifted) shanShiftedRows(showLanguageSwitch) else shanUnshiftedRows(showLanguageSwitch)
+            KeyboardMode.FRENCH -> frenchAzertyRows(shifted, showLanguageSwitch)
+            KeyboardMode.SPANISH -> spanishQwertyRows(shifted, showLanguageSwitch)
+            KeyboardMode.GERMAN -> germanQwertzRows(shifted, showLanguageSwitch)
+            KeyboardMode.PORTUGUESE -> portugueseQwertyRows(shifted, showLanguageSwitch)
+            KeyboardMode.RUSSIAN -> russianJcukenRows(shifted, showLanguageSwitch)
             KeyboardMode.SYMBOLS_1 -> symbolsPage1Rows(useMyanmarDigits, showLanguageSwitch, activeLanguageLabel)
             KeyboardMode.SYMBOLS_2 -> symbolsPage2Rows(showLanguageSwitch, activeLanguageLabel)
         }
@@ -216,7 +221,8 @@ object KeyboardLayout {
     ): List<List<KeyModel>> {
         fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
             val l = if (shifted) lower.uppercase() else lower
-            return KeyModel(l, output = l, longPressOptions = alts)
+            val formattedAlts = if (shifted) alts.map { it.uppercase() } else alts
+            return KeyModel(l, output = l, longPressOptions = formattedAlts)
         }
         val row1 = listOf(
             ch("q", listOf("1")), ch("w", listOf("2")), ch("e", listOf("3", "é")),
@@ -235,6 +241,138 @@ object KeyboardLayout {
             KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.45f)
         )
         val row4 = buildBottomRow("?123", KeyboardMode.SYMBOLS_1, spaceLabel, comma, commaAlts, period, periodAlts, showLangSwitch)
+        return listOf(row1, row2, row3, row4)
+    }
+
+    private fun frenchAzertyRows(shifted: Boolean, showLangSwitch: Boolean): List<List<KeyModel>> {
+        fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
+            val l = if (shifted) lower.uppercase() else lower
+            val mappedAlts = if (shifted) alts.map { it.uppercase() } else alts
+            return KeyModel(l, output = l, longPressOptions = mappedAlts)
+        }
+        val row1 = listOf(
+            ch("a", listOf("à", "â", "æ", "1")),
+            ch("z", listOf("2")),
+            ch("e", listOf("é", "è", "ê", "ë", "3")),
+            ch("r", listOf("4")),
+            ch("t", listOf("5")),
+            ch("y", listOf("ÿ", "6")),
+            ch("u", listOf("ù", "û", "ü", "7")),
+            ch("i", listOf("î", "ï", "8")),
+            ch("o", listOf("ô", "œ", "9")),
+            ch("p", listOf("0"))
+        )
+        val row2 = listOf(
+            ch("q"), ch("s"), ch("d"), ch("f"), ch("g"),
+            ch("h"), ch("j"), ch("k"), ch("l"), ch("m")
+        )
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.4f),
+            ch("w"), ch("x"), ch("c", listOf("ç")), ch("v"), ch("b"), ch("n"),
+            KeyModel(if (shifted) "É" else "'", output = if (shifted) "É" else "'", longPressOptions = listOf("é", "è", "\"")),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.4f)
+        )
+        val row4 = buildBottomRow("?123", KeyboardMode.SYMBOLS_1, "Français (AZERTY)", ",", listOf(";", ":"), ".", listOf("!", "?", "«", "»"), showLangSwitch)
+        return listOf(row1, row2, row3, row4)
+    }
+
+    private fun spanishQwertyRows(shifted: Boolean, showLangSwitch: Boolean): List<List<KeyModel>> {
+        fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
+            val l = if (shifted) lower.uppercase() else lower
+            val mappedAlts = if (shifted) alts.map { it.uppercase() } else alts
+            return KeyModel(l, output = l, longPressOptions = mappedAlts)
+        }
+        val row1 = listOf(
+            ch("q", listOf("1")), ch("w", listOf("2")), ch("e", listOf("é", "3")),
+            ch("r", listOf("4")), ch("t", listOf("5")), ch("y", listOf("6")),
+            ch("u", listOf("ú", "ü", "7")), ch("i", listOf("í", "8")),
+            ch("o", listOf("ó", "9")), ch("p", listOf("0"))
+        )
+        val row2 = listOf(
+            ch("a", listOf("á")), ch("s"), ch("d"), ch("f"), ch("g"),
+            ch("h"), ch("j"), ch("k"), ch("l"), ch("ñ")
+        )
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.45f),
+            ch("z"), ch("x"), ch("c"), ch("v"), ch("b"), ch("n", listOf("ñ")), ch("m"),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.45f)
+        )
+        val row4 = buildBottomRow("?123", KeyboardMode.SYMBOLS_1, "Español", ",", listOf("¿", "¡"), ".", listOf("?", "!", ";"), showLangSwitch)
+        return listOf(row1, row2, row3, row4)
+    }
+
+    private fun germanQwertzRows(shifted: Boolean, showLangSwitch: Boolean): List<List<KeyModel>> {
+        fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
+            val l = if (shifted) lower.uppercase() else lower
+            val mappedAlts = if (shifted) alts.map { it.uppercase() } else alts
+            return KeyModel(l, output = l, longPressOptions = mappedAlts)
+        }
+        val row1 = listOf(
+            ch("q", listOf("1")), ch("w", listOf("2")), ch("e", listOf("3", "€")),
+            ch("r", listOf("4")), ch("t", listOf("5")), ch("z", listOf("6")),
+            ch("u", listOf("ü", "7")), ch("i", listOf("8")), ch("o", listOf("ö", "9")),
+            ch("p", listOf("0")), ch("ü")
+        )
+        val row2 = listOf(
+            ch("a", listOf("ä")), ch("s", listOf("ß")), ch("d"), ch("f"), ch("g"),
+            ch("h"), ch("j"), ch("k"), ch("l"), ch("ö"), ch("ä")
+        )
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.35f),
+            ch("y"), ch("x"), ch("c"), ch("v"), ch("b"), ch("n"), ch("m"),
+            KeyModel("ß", output = if (shifted) "ẞ" else "ß"),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.45f)
+        )
+        val row4 = buildBottomRow("?123", KeyboardMode.SYMBOLS_1, "Deutsch (QWERTZ)", ",", listOf("„", "“"), ".", listOf("!", "?", "-"), showLangSwitch)
+        return listOf(row1, row2, row3, row4)
+    }
+
+    private fun portugueseQwertyRows(shifted: Boolean, showLangSwitch: Boolean): List<List<KeyModel>> {
+        fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
+            val l = if (shifted) lower.uppercase() else lower
+            val mappedAlts = if (shifted) alts.map { it.uppercase() } else alts
+            return KeyModel(l, output = l, longPressOptions = mappedAlts)
+        }
+        val row1 = listOf(
+            ch("q", listOf("1")), ch("w", listOf("2")), ch("e", listOf("é", "ê", "3")),
+            ch("r", listOf("4")), ch("t", listOf("5")), ch("y", listOf("6")),
+            ch("u", listOf("ú", "7")), ch("i", listOf("í", "8")),
+            ch("o", listOf("ó", "ô", "õ", "9")), ch("p", listOf("0"))
+        )
+        val row2 = listOf(
+            ch("a", listOf("á", "à", "â", "ã")), ch("s"), ch("d"), ch("f"), ch("g"),
+            ch("h"), ch("j"), ch("k"), ch("l"), ch("ç")
+        )
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.45f),
+            ch("z"), ch("x"), ch("c", listOf("ç")), ch("v"), ch("b"), ch("n"), ch("m"),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.45f)
+        )
+        val row4 = buildBottomRow("?123", KeyboardMode.SYMBOLS_1, "Português", ",", listOf(";", ":"), ".", listOf("!", "?", "/"), showLangSwitch)
+        return listOf(row1, row2, row3, row4)
+    }
+
+    private fun russianJcukenRows(shifted: Boolean, showLangSwitch: Boolean): List<List<KeyModel>> {
+        fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
+            val l = if (shifted) lower.uppercase() else lower
+            val mappedAlts = if (shifted) alts.map { it.uppercase() } else alts
+            return KeyModel(l, output = l, longPressOptions = mappedAlts)
+        }
+        val row1 = listOf(
+            ch("й"), ch("ц"), ch("у"), ch("к"), ch("е", listOf("ё")),
+            ch("н"), ch("г"), ch("ш"), ch("щ"), ch("з"), ch("х")
+        )
+        val row2 = listOf(
+            ch("ф"), ch("ы"), ch("в"), ch("а"), ch("п"),
+            ch("р"), ch("о"), ch("л"), ch("д"), ch("ж"), ch("э")
+        )
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.3f),
+            ch("я"), ch("ч"), ch("с"), ch("м"), ch("и"),
+            ch("т"), ch("ь", listOf("ъ")), ch("б"), ch("ю"),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.35f)
+        )
+        val row4 = buildBottomRow("?123", KeyboardMode.SYMBOLS_1, "Русский", ",", listOf(";", ":"), ".", listOf("!", "?", "—"), showLangSwitch)
         return listOf(row1, row2, row3, row4)
     }
 
@@ -332,7 +470,6 @@ object KeyboardLayout {
             periodAlts = listOf(".", "」", "ー", "？", "！"),
             showLangSwitch = showLangSwitch
         )
-        // Replace Shift in row3 with Kana mode toggle OR keep Shift and add Kana toggle in bottom row!
         val row3 = listOf(
             KeyModel(if (katakana) "カナ" else "かな", output = "", type = KeyType.KANA_TOGGLE, weight = 1.45f),
             KeyModel("z"), KeyModel("x"), KeyModel("c"), KeyModel("v"),

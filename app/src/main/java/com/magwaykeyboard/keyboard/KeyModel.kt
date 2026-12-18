@@ -2,6 +2,7 @@ package com.magwaykeyboard.keyboard
 
 enum class ActivePanel {
     KEYS,
+    VOICE,
     EMOJI,
     CLIPBOARD,
     CURSOR_TOOLS,

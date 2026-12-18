@@ -12,4 +12,11 @@
     <string name="ime_subtype_korean">한국어 (Korean)</string>
     <string name="ime_subtype_japanese">日本語 (Kana)</string>
     <string name="ime_subtype_chinese">中文 (Pinyin)</string>
+    <string name="ime_subtype_mon">မွန် (Mon)</string>
+    <string name="ime_subtype_shan">တႆး (Shan)</string>
+    <string name="ime_subtype_french">Français (AZERTY)</string>
+    <string name="ime_subtype_spanish">Español (QWERTY)</string>
+    <string name="ime_subtype_german">Deutsch (QWERTZ)</string>
+    <string name="ime_subtype_portuguese">Português (QWERTY)</string>
+    <string name="ime_subtype_russian">Русский (ЙЦУКЕН)</string>
 </resources>

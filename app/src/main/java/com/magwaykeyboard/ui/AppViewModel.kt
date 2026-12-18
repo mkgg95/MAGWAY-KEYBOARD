@@ -16,6 +16,7 @@ import com.magwaykeyboard.keyboard.MagwayInputMethodService
 import com.magwaykeyboard.settings.KeyboardSettings
 import com.magwaykeyboard.theme.KeyboardTheme
 import com.magwaykeyboard.theme.ThemePresets
+import com.magwaykeyboard.theme.ThemeStorageSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,12 +56,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val clipboardEntriesState: StateFlow<List<ClipboardEntryEntity>> = clipboardRepository.recentEntriesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val themeStorageState: StateFlow<ThemeStorageSummary> = themeRepository.storageSummaryFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeStorageSummary())
+
     private val _imeStatus = MutableStateFlow(ImeStatus())
     val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             suggestionEngine.initialize()
+            themeRepository.refreshStorageSummary()
         }
         refreshImeStatus()
     }
@@ -94,6 +99,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         themeRepository.applyTheme(themeId)
     }
 
+    fun downloadThemePack(theme: KeyboardTheme, onResult: (Result<Long>) -> Unit = {}) = viewModelScope.launch {
+        val result = themeRepository.downloadThemePack(theme)
+        onResult(result)
+    }
+
+    fun removeThemePack(themeId: String) = viewModelScope.launch {
+        themeRepository.removeThemePack(themeId)
+    }
+
+    fun clearThemeCache(onCleared: (Long) -> Unit = {}) = viewModelScope.launch {
+        val freed = themeRepository.clearThemeCache()
+        onCleared(freed)
+    }
+
     fun toggleFavoriteTheme(themeId: String) = viewModelScope.launch {
         settingsRepository.toggleFavoriteTheme(themeId)
     }
@@ -110,6 +129,41 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteCustomTheme(id: String) = viewModelScope.launch {
         themeRepository.deleteCustomTheme(id)
+    }
+
+    fun duplicateTheme(source: KeyboardTheme, onDuplicated: (KeyboardTheme) -> Unit = {}) = viewModelScope.launch {
+        val copy = themeRepository.duplicateTheme(source)
+        themeRepository.applyTheme(copy.id)
+        onDuplicated(copy)
+    }
+
+    fun exportThemeJsonToUri(theme: KeyboardTheme, uri: Uri, onResult: (Result<Unit>) -> Unit) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val json = themeRepository.exportSingleThemeJson(theme)
+                val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                    ?: error("Cannot open destination file")
+                stream.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+        }
+        onResult(result)
+    }
+
+    fun importThemeJsonFromUri(uri: Uri, onResult: (Result<KeyboardTheme>) -> Unit) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = getApplication<Application>().contentResolver.openInputStream(uri)
+                    ?: error("Cannot open theme file")
+                val json = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val imported = themeRepository.importSingleThemeJson(json).getOrThrow()
+                themeRepository.applyTheme(imported.id)
+                imported
+            }
+        }
+        onResult(result)
     }
 
     fun importBackgroundPhoto(uri: Uri, onResult: (String?) -> Unit) = viewModelScope.launch {
@@ -146,6 +200,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteClipboardItem(id: Int) = viewModelScope.launch {
         clipboardRepository.deleteEntry(id)
+    }
+
+    fun setAppUiLanguage(code: String) = viewModelScope.launch {
+        settingsRepository.setAppUiLanguage(code)
     }
 
     fun setSoundEnabled(enabled: Boolean) = viewModelScope.launch {
@@ -212,16 +270,72 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setDoubleSpacePeriodEnabled(enabled)
     }
 
+    fun setAutoInsertSpaceEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setAutoInsertSpaceEnabled(enabled)
+    }
+
     fun setSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setSuggestionsEnabled(enabled)
+    }
+
+    fun setNextWordSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setNextWordSuggestionsEnabled(enabled)
     }
 
     fun setAutoCorrectEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setAutoCorrectEnabled(enabled)
     }
 
+    fun setSpellCheckingEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setSpellCheckingEnabled(enabled)
+    }
+
     fun setEmojiSuggestionsEnabled(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setEmojiSuggestionsEnabled(enabled)
+    }
+
+    fun setSuggestionLanguage(lang: String) = viewModelScope.launch {
+        settingsRepository.setSuggestionLanguage(lang)
+    }
+
+    fun setVoiceLanguageCode(code: String) = viewModelScope.launch {
+        settingsRepository.setVoiceLanguageCode(code)
+    }
+
+    fun setToolbarEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setToolbarEnabled(enabled)
+    }
+
+    fun setToolbarItems(items: List<String>) = viewModelScope.launch {
+        settingsRepository.setToolbarItems(items)
+    }
+
+    fun resetToolbarItems() = viewModelScope.launch {
+        settingsRepository.resetToolbarItems()
+    }
+
+    fun setKeyPressAnimationEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setKeyPressAnimationEnabled(enabled)
+    }
+
+    fun setAnimationSpeedPercent(percent: Int) = viewModelScope.launch {
+        settingsRepository.setAnimationSpeedPercent(percent)
+    }
+
+    fun setShowLanguageOnSpacebar(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setShowLanguageOnSpacebar(enabled)
+    }
+
+    fun setGlobeKeyEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setGlobeKeyEnabled(enabled)
+    }
+
+    fun setMyanmarLayoutStyle(style: String) = viewModelScope.launch {
+        settingsRepository.setMyanmarLayoutStyle(style)
+    }
+
+    fun setKeyShadowEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setKeyShadowEnabled(enabled)
     }
 
     fun setClipboardHistoryEnabled(enabled: Boolean) = viewModelScope.launch {
@@ -244,6 +358,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setLanguageEnabled(code, enabled)
     }
 
+    fun moveEnabledLanguage(code: String, delta: Int) = viewModelScope.launch {
+        settingsRepository.moveEnabledLanguage(code, delta)
+    }
+
     fun setActiveLanguage(code: String) = viewModelScope.launch {
         settingsRepository.setActiveLanguage(code)
     }
@@ -258,6 +376,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch {
         settingsRepository.setReducedMotion(enabled)
+    }
+
+    fun setPerformanceMode(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setPerformanceMode(enabled)
     }
 
     fun resetTypingSettings() = viewModelScope.launch {

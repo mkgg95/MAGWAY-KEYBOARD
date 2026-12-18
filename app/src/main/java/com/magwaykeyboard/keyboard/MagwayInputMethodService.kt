@@ -19,6 +19,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.magwaykeyboard.MagwayKeyboardApp
+import com.magwaykeyboard.engine.VoiceCapabilityInfo
+import com.magwaykeyboard.engine.VoiceState
 import com.magwaykeyboard.settings.KeyboardSettings
 import com.magwaykeyboard.theme.ThemePresets
 import kotlinx.coroutines.CoroutineScope
@@ -94,18 +96,23 @@ class MagwayInputMethodService :
                     initial = emptyList()
                 )
                 val uiState by controller.uiState.collectAsState()
+                val voiceState by controller.voiceState.collectAsState(initial = VoiceState.Idle)
+                val voiceCapability by controller.voiceCapability.collectAsState(initial = VoiceCapabilityInfo())
 
                 MagwayKeyboardView(
                     theme = activeTheme,
                     uiState = uiState,
                     settings = settings,
                     clipboardEntries = clipboardEntries,
+                    voiceState = voiceState,
+                    voiceCapability = voiceCapability,
                     onKeyPressed = controller::onKeyPressed,
                     onBackspaceRepeat = controller::handleBackspaceRepeat,
                     onSuggestionClick = controller::commitSuggestion,
                     onEmojiClick = controller::commitEmoji,
                     onToggleFavoriteEmoji = controller::toggleFavoriteEmoji,
                     onSelectLanguage = controller::selectLanguage,
+                    onSpaceSwipeLanguage = controller::cycleLanguage,
                     onTogglePanel = controller::togglePanel,
                     onCursorLeft = controller::onCursorLeft,
                     onCursorRight = controller::onCursorRight,
@@ -113,6 +120,8 @@ class MagwayInputMethodService :
                     onCopy = controller::onCopy,
                     onCut = controller::onCut,
                     onPasteSystem = controller::onPasteFromSystem,
+                    onUndo = controller::undoLastEdit,
+                    onRedo = controller::redoLastEdit,
                     onPasteClipboardItem = controller::pasteClipboardItem,
                     onDeleteClipboardItem = { id ->
                         serviceScope.launch { app.clipboardRepository.deleteEntry(id) }
@@ -128,6 +137,12 @@ class MagwayInputMethodService :
                     },
                     onToggleMyanmarDigits = controller::toggleMyanmarDigits,
                     onSpaceLongPress = controller::showInputMethodPicker,
+                    onStartVoice = controller::startVoiceTyping,
+                    onStopVoice = controller::stopVoiceTyping,
+                    onCancelVoice = controller::cancelVoiceTyping,
+                    onInsertVoiceText = controller::insertVoiceText,
+                    onSelectVoiceLanguage = controller::setVoiceLanguage,
+                    onRequestMicPermission = { controller.openAppScreen("request_mic") },
                     onOpenThemes = { controller.openAppScreen("themes") },
                     onOpenSettings = { controller.openAppScreen("settings") }
                 )
@@ -159,6 +174,9 @@ class MagwayInputMethodService :
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
+        if (::controller.isInitialized) {
+            controller.refreshVoiceCapability()
+        }
     }
 
     override fun onWindowHidden() {
@@ -170,6 +188,9 @@ class MagwayInputMethodService :
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        if (::controller.isInitialized) {
+            controller.cancelVoiceTyping()
+        }
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         }
@@ -197,12 +218,14 @@ class MagwayInputMethodService :
     }
 
     override fun onEvaluateFullscreenMode(): Boolean {
-        // Keep host app text fields visible in both portrait and normal landscape
         return false
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::controller.isInitialized) {
+            controller.destroy()
+        }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
         serviceScope.cancel()
