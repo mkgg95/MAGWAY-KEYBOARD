@@ -58,16 +58,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.magwaykeyboard.BuildConfig
-import com.magwaykeyboard.data.PersonalWordEntity
-import com.magwaykeyboard.keyboard.KeyboardLanguage
-import com.magwaykeyboard.settings.KeyboardSettings
-import com.magwaykeyboard.theme.KeyboardTheme
-import com.magwaykeyboard.ui.components.GlassCard
-import com.magwaykeyboard.ui.components.MiniKeyboardPreview
-import com.magwaykeyboard.ui.components.Primary3DButton
-import com.magwaykeyboard.ui.components.Secondary3DButton
-import com.magwaykeyboard.ui.components.SettingsNavRow
+import com.magway.keyboard.BuildConfig
+import com.magway.keyboard.data.PersonalWordEntity
+import com.magway.keyboard.keyboard.KeyboardLanguage
+import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.theme.KeyboardTheme
+import com.magway.keyboard.ui.components.GlassCard
+import com.magway.keyboard.ui.components.MiniKeyboardPreview
+import com.magway.keyboard.ui.components.Primary3DButton
+import com.magway.keyboard.ui.components.Secondary3DButton
+import com.magway.keyboard.ui.components.SettingsNavRow
 import kotlin.math.roundToInt
 
 @Composable
