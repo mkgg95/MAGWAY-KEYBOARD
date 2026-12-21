@@ -415,14 +415,14 @@ fun AdvancedThemeEditorStudio(
                         }
                     }
 
-                    // 4-Tab Bar
+                    // 4-Tab Bar (Tactile 3D Pill Switcher)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                            .padding(4.dp),
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                            .padding(5.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         EditorTab.entries.forEach { tab ->
@@ -430,9 +430,23 @@ fun AdvancedThemeEditorStudio(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .then(
+                                        if (selected) {
+                                            Modifier.border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                                RoundedCornerShape(15.dp)
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .clickable {
                                         activeTab = tab
                                         if (tab != EditorTab.BACKGROUND) panBgMode = false
@@ -445,15 +459,15 @@ fun AdvancedThemeEditorStudio(
                                 Icon(
                                     imageVector = tab.icon,
                                     contentDescription = tab.label(isEn),
-                                    tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     text = tab.label(isEn),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                     fontFamily = NotoMyanmarFontFamily,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -558,8 +572,8 @@ fun AdvancedThemeEditorStudio(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("editor_save_as_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp)
                 ) {
                     Icon(Icons.Rounded.CopyAll, contentDescription = "Save As New", modifier = Modifier.size(18.dp))
                 }

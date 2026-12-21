@@ -47,7 +47,7 @@ class MagwayKeyboardRobolectricTest {
     }
 
     @Test
-    fun `manifest registers native InputMethodService and omits Internet permission`() {
+    fun `manifest registers native InputMethodService and required permissions`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val pm = context.packageManager
         val pkgInfo = pm.getPackageInfo(
@@ -56,7 +56,7 @@ class MagwayKeyboardRobolectricTest {
         )
 
         val requestedPerms = pkgInfo.requestedPermissions?.toList().orEmpty()
-        assertFalse("Offline keyboard must not request INTERNET permission", requestedPerms.contains(Manifest.permission.INTERNET))
+        assertTrue("Live Translate requires INTERNET permission", requestedPerms.contains(Manifest.permission.INTERNET))
         assertTrue(requestedPerms.contains(Manifest.permission.VIBRATE))
         assertTrue(requestedPerms.contains(Manifest.permission.RECORD_AUDIO))
         assertTrue(requestedPerms.contains(Manifest.permission.ACCESS_NETWORK_STATE))

@@ -104,4 +104,38 @@ class UnicodeComposerTest {
         val pali = typeMyanmarSequence(listOf("\u1050", "\u102D"))
         assertEquals("\u1050\u102D", pali)
     }
+
+    @Test
+    fun danglingLeadingEStillReordersWhenPendingFlagCleared() {
+        // Simulates Android firing onUpdateSelection after committing 'ေ' and clearing pendingVisualE
+        val step = UnicodeComposer.compose("\u1031", "\u1014", pendingVisualE = false)
+        assertEquals(1, step.deleteBeforeCursor)
+        assertEquals("\u1014\u1031", step.commitText) // "နေ"
+        assertFalse(step.pendingVisualE)
+
+        // After whitespace: "မင်္ဂလာ ေ" + "န" -> "မင်္ဂလာ နေ"
+        val afterSpace = UnicodeComposer.compose("မင်္ဂလာ \u1031", "\u1014", pendingVisualE = false)
+        assertEquals(1, afterSpace.deleteBeforeCursor)
+        assertEquals("နေ", afterSpace.commitText)
+
+        // Immediately after a completed syllable with 'ေ': "နေေ" + "က" -> "နေကေ"
+        val afterSyllable = UnicodeComposer.compose("နေ\u1031", "\u1000", pendingVisualE = false)
+        assertEquals(1, afterSyllable.deleteBeforeCursor)
+        assertEquals("ကေ", afterSyllable.commitText)
+    }
+
+    @Test
+    fun complexWordsWithLeadingEComposeCleanly() {
+        // "နောက်" = ေ + န + ာ + က + ်
+        val nout = typeMyanmarSequence(listOf("\u1031", "\u1014", "\u102C", "\u1000", "\u103A"))
+        assertEquals("နောက်", nout)
+
+        // "ကောင်း" = ေ + က + ာ + င + ် + း
+        val kaung = typeMyanmarSequence(listOf("\u1031", "\u1000", "\u102C", "\u1004", "\u103A", "\u1038"))
+        assertEquals("ကောင်း", kaung)
+
+        // "ပြေ" = ေ + ပ + ြ
+        val pyay = typeMyanmarSequence(listOf("\u1031", "\u1015", "\u103C"))
+        assertEquals("ပြေ", pyay)
+    }
 }

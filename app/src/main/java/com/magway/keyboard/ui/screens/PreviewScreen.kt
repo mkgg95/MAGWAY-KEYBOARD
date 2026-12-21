@@ -386,8 +386,9 @@ fun KeyboardPreviewScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = lang.nativeName,
+                                text = "${lang.flag} ${lang.nativeName}",
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -639,6 +640,13 @@ fun KeyboardPreviewScreen(
             onSetOneHandedMode = { mode ->
                 scope.launch { app.settingsRepository.setOneHandedMode(mode) }
             },
+            onTranslateSourceChange = previewController::setTranslateSourceLang,
+            onTranslateTargetChange = previewController::setTranslateTargetLang,
+            onSwapTranslateLanguages = previewController::swapTranslateLanguages,
+            onTranslateInputChange = previewController::setTranslateInput,
+            onPullTextForTranslate = { previewController.pullTextForTranslate(autoRunIfNonEmpty = true) },
+            onRunTranslate = { previewController.runTranslate() },
+            onInsertTranslatedText = { previewController.insertTranslatedText(it) },
             applySystemNavPadding = false
         )
     }

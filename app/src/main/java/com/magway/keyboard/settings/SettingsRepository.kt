@@ -127,6 +127,9 @@ data class KeyboardSettings(
     val keyboardHeightDp: Float = 258f,
     val keySizeScale: Float = 1.0f,
     val fontSizeSp: Float = 19f,
+    val keyboardFontStyle: String = "PADAUK", // "PADAUK", "NOTO", "CUSTOM"
+    val customFontPath: String? = null,
+    val customFontName: String? = null,
     val keyCornerRadiusDp: Float = 12f,
     val keySpacingDp: Float = 4.5f,
     val secondaryLabelSizeSp: Float = 9.5f,
@@ -203,6 +206,9 @@ class SettingsRepository(private val context: Context) {
         val KEYBOARD_HEIGHT_DP = floatPreferencesKey("keyboard_height_dp")
         val KEY_SIZE_SCALE = floatPreferencesKey("key_size_scale")
         val FONT_SIZE_SP = floatPreferencesKey("font_size_sp")
+        val KEYBOARD_FONT_STYLE = stringPreferencesKey("keyboard_font_style")
+        val CUSTOM_FONT_PATH = stringPreferencesKey("custom_font_path")
+        val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
         val KEY_CORNER_RADIUS_DP = floatPreferencesKey("key_corner_radius_dp")
         val KEY_SPACING_DP = floatPreferencesKey("key_spacing_dp")
         val SECONDARY_LABEL_SIZE_SP = floatPreferencesKey("secondary_label_size_sp")
@@ -292,6 +298,9 @@ class SettingsRepository(private val context: Context) {
             keyboardHeightDp = prefs[Keys.KEYBOARD_HEIGHT_DP] ?: 258f,
             keySizeScale = prefs[Keys.KEY_SIZE_SCALE] ?: 1.0f,
             fontSizeSp = prefs[Keys.FONT_SIZE_SP] ?: 19f,
+            keyboardFontStyle = prefs[Keys.KEYBOARD_FONT_STYLE]?.takeIf { it == "PADAUK" || it == "NOTO" || it == "CUSTOM" } ?: "PADAUK",
+            customFontPath = prefs[Keys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() },
+            customFontName = prefs[Keys.CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() },
             keyCornerRadiusDp = prefs[Keys.KEY_CORNER_RADIUS_DP] ?: 12f,
             keySpacingDp = prefs[Keys.KEY_SPACING_DP] ?: 4.5f,
             secondaryLabelSizeSp = prefs[Keys.SECONDARY_LABEL_SIZE_SP] ?: 9.5f,
@@ -398,6 +407,27 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFontSizeSp(sizeSp: Float) {
         context.magwayDataStore.edit { it[Keys.FONT_SIZE_SP] = sizeSp.coerceIn(15f, 24f) }
+    }
+
+    suspend fun setKeyboardFontStyle(style: String) {
+        val valid = if (style == "NOTO" || style == "CUSTOM") style else "PADAUK"
+        context.magwayDataStore.edit { it[Keys.KEYBOARD_FONT_STYLE] = valid }
+    }
+
+    suspend fun setCustomFont(path: String?, name: String?) {
+        context.magwayDataStore.edit { prefs ->
+            if (path.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_FONT_PATH)
+                prefs.remove(Keys.CUSTOM_FONT_NAME)
+                if (prefs[Keys.KEYBOARD_FONT_STYLE] == "CUSTOM") {
+                    prefs[Keys.KEYBOARD_FONT_STYLE] = "PADAUK"
+                }
+            } else {
+                prefs[Keys.CUSTOM_FONT_PATH] = path
+                prefs[Keys.CUSTOM_FONT_NAME] = name.orEmpty().ifBlank { "Custom Font.ttf" }
+                prefs[Keys.KEYBOARD_FONT_STYLE] = "CUSTOM"
+            }
+        }
     }
 
     suspend fun setKeyCornerRadiusDp(radiusDp: Float) {
@@ -682,6 +712,11 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.KEYBOARD_HEIGHT_DP] = s.keyboardHeightDp.coerceIn(215f, 325f)
             prefs[Keys.KEY_SIZE_SCALE] = s.keySizeScale.coerceIn(0.85f, 1.15f)
             prefs[Keys.FONT_SIZE_SP] = s.fontSizeSp.coerceIn(15f, 24f)
+            prefs[Keys.KEYBOARD_FONT_STYLE] = if (s.keyboardFontStyle == "NOTO" || s.keyboardFontStyle == "CUSTOM") s.keyboardFontStyle else "PADAUK"
+            if (!s.customFontPath.isNullOrBlank()) {
+                prefs[Keys.CUSTOM_FONT_PATH] = s.customFontPath
+                prefs[Keys.CUSTOM_FONT_NAME] = s.customFontName.orEmpty()
+            }
             prefs[Keys.KEY_CORNER_RADIUS_DP] = s.keyCornerRadiusDp.coerceIn(4f, 20f)
             prefs[Keys.KEY_SPACING_DP] = s.keySpacingDp.coerceIn(2f, 8f)
             prefs[Keys.SECONDARY_LABEL_SIZE_SP] = s.secondaryLabelSizeSp.coerceIn(8f, 13f)

@@ -65,19 +65,19 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
         item {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 ProductSurfaceCard {
-                    StatusBadge(tone = StatusTone.SUCCESS, text = "No INTERNET Permission • 100% Offline Typing")
+                    StatusBadge(tone = StatusTone.SUCCESS, text = "Offline Typing • On-Demand Translate Only")
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = if (strings.isEnglish) "1. Keystrokes Never Leave Your Device" else "၁။ စာသားများကို Server သို့ မပို့ပါ",
+                        text = if (strings.isEnglish) "1. Keystrokes Stay Private & On-Device" else "၁။ စာရိုက်သမျှကို Server သို့ မပို့ပါ",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = if (strings.isEnglish) {
-                            "MAGWAY KEYBOARD has no INTERNET permission in AndroidManifest. All typing, Unicode reordering, suggestions, and theme rendering run locally with zero telemetry or keystroke logging."
+                            "All typing, Unicode reordering, suggestions, and theme rendering run locally with zero telemetry or keystroke logging. INTERNET permission is only used when you explicitly tap Translate inside the Translate panel."
                         } else {
-                            "မကွေးကီးဘုတ်သည် 100% Offline အလုပ်လုပ်ပါသည်။ AndroidManifest တွင် INTERNET Permission ထည့်သွင်းထားခြင်းမရှိပါ။ သင်ရိုက်နှိပ်သည့် စာသားများကို မည်သည့် Server သို့မှ ပေးပို့ခြင်း၊ Logcat တွင် မှတ်တမ်းတင်ခြင်း မပြုလုပ်ပါ။"
+                            "စာရိုက်ခြင်း၊ Unicode စနစ်၊ စာလုံးအကြံပြုချက်နှင့် Theme များအားလုံး Offline အလုပ်လုပ်ပါသည်။ INTERNET ခွင့်ပြုချက်ကို Translate Panel ထဲတွင် \"ပြန်မည်\" ခလုတ်နှိပ်မှသာ အသုံးပြုပြီး သင့်စာရိုက်မှတ်တမ်းများကို ဘယ်တော့မှ စုဆောင်း/ပေးပို့ခြင်း မပြုလုပ်ပါ။"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

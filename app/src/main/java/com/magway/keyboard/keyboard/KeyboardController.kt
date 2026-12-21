@@ -19,6 +19,8 @@ import com.magway.keyboard.engine.CursorController
 import com.magway.keyboard.engine.HangulComposer
 import com.magway.keyboard.engine.PinyinComposer
 import com.magway.keyboard.engine.RomajiKanaComposer
+import com.magway.keyboard.engine.TranslationResult
+import com.magway.keyboard.engine.TranslatorService
 import com.magway.keyboard.engine.UnicodeComposer
 import com.magway.keyboard.engine.VoiceCapabilityInfo
 import com.magway.keyboard.engine.VoiceState
@@ -26,8 +28,10 @@ import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.settings.KeyboardSettings
 import com.magway.keyboard.settings.SettingsRepository
 import com.magway.keyboard.suggestion.SuggestionEngine
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +51,7 @@ interface InputTarget {
     fun cut()
     fun paste()
     fun getSelectedText(): String?
+    fun runBatch(block: () -> Unit) = block()
 }
 
 class ImsInputTarget(
@@ -77,6 +82,20 @@ class ImsInputTarget(
             conn.commitText("", 1)
         } else {
             conn.deleteSurroundingText(beforeLength, afterLength)
+        }
+    }
+
+    override fun runBatch(block: () -> Unit) {
+        val conn = ic
+        if (conn == null) {
+            block()
+            return
+        }
+        conn.beginBatchEdit()
+        try {
+            block()
+        } finally {
+            conn.endBatchEdit()
         }
     }
 
@@ -124,7 +143,15 @@ data class KeyboardUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val supportsGif: Boolean = false,
-    val supportsSticker: Boolean = false
+    val supportsSticker: Boolean = false,
+    // Live Translate state
+    val translateSourceLang: String = "my",
+    val translateTargetLang: String = "en",
+    val translateInput: String = "",
+    val translateOutput: String = "",
+    val translateLoading: Boolean = false,
+    val translateError: String? = null,
+    val translateIsOfflineFallback: Boolean = false
 )
 
 class KeyboardController(
@@ -144,6 +171,13 @@ class KeyboardController(
 
     private val undoStack = ArrayDeque<EditOperation>()
     private val redoStack = ArrayDeque<EditOperation>()
+
+    // Guards against Android's asynchronous onUpdateSelection callbacks caused by our own edits
+    // so pendingVisualE ('ေ' + 'န' -> 'နေ') is never prematurely cleared and we avoid redundant IPC.
+    @Volatile
+    private var lastSelfEditTimeMs: Long = 0L
+    private var suggestionJob: Job? = null
+    private var translateJob: Job? = null
 
     @Volatile
     var latestSettings: KeyboardSettings = KeyboardSettings()
@@ -242,6 +276,9 @@ class KeyboardController(
     }
 
     fun onSelectionUpdated() {
+        val elapsed = SystemClock.uptimeMillis() - lastSelfEditTimeMs
+        // Ignore selection callbacks fired by our own commitText/deleteSurrounding calls.
+        if (elapsed in 0..180L) return
         _uiState.update { it.copy(pendingVisualE = false) }
         refreshSuggestions()
     }
@@ -355,8 +392,14 @@ class KeyboardController(
         }
 
         val currentToken = suggestionEngine.extractCurrentToken(before)
-        applyTextChange(deleteCount = currentToken.length, deletedText = currentToken, commitText = "$word ")
+        val trailingSpace = if (latestSettings.autoInsertSpaceEnabled) " " else ""
+        val commit = "$word$trailingSpace"
+        applyTextChange(deleteCount = currentToken.length, deletedText = currentToken, commitText = commit)
+        val updatedBefore = before.dropLast(currentToken.length.coerceAtMost(before.length)) + commit
         _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList()) }
+        if (latestSettings.autoInsertSpaceEnabled && latestSettings.nextWordSuggestionsEnabled) {
+            refreshSuggestions(updatedBefore)
+        }
     }
 
     fun togglePanel(panel: ActivePanel) {
@@ -375,8 +418,120 @@ class KeyboardController(
                     voiceTypingManager.startListening(latestSettings.voiceLanguageCode)
                 }
             }
+            ActivePanel.TRANSLATE -> pullTextForTranslate(autoRunIfNonEmpty = false)
             else -> Unit
         }
+    }
+
+    fun setTranslateSourceLang(code: String) {
+        _uiState.update { it.copy(translateSourceLang = code, translateError = null) }
+    }
+
+    fun setTranslateTargetLang(code: String) {
+        _uiState.update { it.copy(translateTargetLang = code, translateError = null) }
+    }
+
+    fun swapTranslateLanguages() {
+        _uiState.update { state ->
+            val src = if (state.translateSourceLang == "auto") "my" else state.translateSourceLang
+            val dst = state.translateTargetLang
+            state.copy(
+                translateSourceLang = dst,
+                translateTargetLang = src,
+                translateInput = state.translateOutput.ifBlank { state.translateInput },
+                translateOutput = "",
+                translateError = null,
+                translateIsOfflineFallback = false
+            )
+        }
+    }
+
+    fun setTranslateInput(text: String) {
+        _uiState.update { it.copy(translateInput = text, translateError = null) }
+    }
+
+    fun pullTextForTranslate(autoRunIfNonEmpty: Boolean = true) {
+        val selected = inputTarget.getSelectedText()?.trim().orEmpty()
+        val candidate = if (selected.isNotEmpty()) {
+            selected
+        } else {
+            val before = inputTarget.getTextBeforeCursor(200).trim()
+            before.substringAfterLast('\n').trim()
+        }
+        if (candidate.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    translateInput = candidate,
+                    translateError = null,
+                    translateOutput = ""
+                )
+            }
+            if (autoRunIfNonEmpty) runTranslate()
+        }
+    }
+
+    fun runTranslate(overrideText: String? = null) {
+        val state = _uiState.value
+        val text = (overrideText ?: state.translateInput).trim()
+        if (text.isEmpty()) {
+            _uiState.update {
+                it.copy(translateError = "ဘာသာပြန်ရန် စာသား ထည့်သွင်းပါ", translateLoading = false)
+            }
+            return
+        }
+        translateJob?.cancel()
+        _uiState.update {
+            it.copy(
+                translateInput = text,
+                translateLoading = true,
+                translateError = null,
+                translateIsOfflineFallback = false
+            )
+        }
+        val src = state.translateSourceLang
+        val dst = state.translateTargetLang
+        translateJob = scope.launch {
+            when (val result = TranslatorService.translate(text, src, dst)) {
+                is TranslationResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            translateOutput = result.translatedText,
+                            translateLoading = false,
+                            translateError = null,
+                            translateIsOfflineFallback = result.isOfflineFallback
+                        )
+                    }
+                }
+                is TranslationResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            translateLoading = false,
+                            translateError = result.message,
+                            translateIsOfflineFallback = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun insertTranslatedText(text: String, replaceSelection: Boolean = true) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        triggerFeedback(KeyType.CHARACTER)
+        val selected = if (replaceSelection) inputTarget.getSelectedText() else null
+        if (!selected.isNullOrEmpty()) {
+            applyTextChange(deleteCount = 1, deletedText = selected, commitText = clean)
+        } else {
+            applyTextChange(deleteCount = 0, deletedText = "", commitText = clean)
+        }
+        _uiState.update {
+            it.copy(
+                activePanel = ActivePanel.KEYS,
+                pendingVisualE = false
+            )
+        }
+        refreshSuggestions()
     }
 
     fun startVoiceTyping() {
@@ -557,15 +712,20 @@ class KeyboardController(
     }
 
     fun destroy() {
+        suggestionJob?.cancel()
+        translateJob?.cancel()
         voiceTypingManager.destroy()
     }
 
     private fun applyTextChange(deleteCount: Int, deletedText: String, commitText: String) {
-        if (deleteCount > 0) {
-            inputTarget.deleteSurrounding(deleteCount, 0)
-        }
-        if (commitText.isNotEmpty()) {
-            inputTarget.commitText(commitText)
+        lastSelfEditTimeMs = SystemClock.uptimeMillis()
+        inputTarget.runBatch {
+            if (deleteCount > 0) {
+                inputTarget.deleteSurrounding(deleteCount, 0)
+            }
+            if (commitText.isNotEmpty()) {
+                inputTarget.commitText(commitText)
+            }
         }
         if (!_uiState.value.isSensitiveField && (deleteCount > 0 || commitText.isNotEmpty())) {
             if (undoStack.size >= 40) undoStack.removeFirst()
@@ -687,6 +847,10 @@ class KeyboardController(
 
         applyTextChange(deleteCount = 0, deletedText = "", commitText = " ")
         _uiState.update { it.copy(suggestions = emptyList()) }
+        if (latestSettings.suggestionsEnabled && latestSettings.nextWordSuggestionsEnabled && !state.isSensitiveField) {
+            val before = inputTarget.getTextBeforeCursor(40)
+            refreshSuggestions(if (before.endsWith(" ")) before else "$before ")
+        }
     }
 
     private fun handleEnter() {
@@ -698,6 +862,7 @@ class KeyboardController(
 
     private fun commitCharacterInput(rawInput: String) {
         val state = _uiState.value
+        var cachedBefore: String? = null
         when (state.mode) {
             KeyboardMode.MYANMAR, KeyboardMode.MON, KeyboardMode.SHAN -> {
                 val before = inputTarget.getTextBeforeCursor(32)
@@ -714,6 +879,8 @@ class KeyboardController(
                     deletedText = deleted,
                     commitText = result.commitText
                 )
+                val keepLen = (before.length - result.deleteBeforeCursor).coerceAtLeast(0)
+                cachedBefore = before.substring(0, keepLen) + result.commitText
                 _uiState.update { it.copy(pendingVisualE = result.pendingVisualE, shifted = false) }
             }
             KeyboardMode.KOREAN -> {
@@ -766,48 +933,78 @@ class KeyboardController(
                 }
             }
         }
-        refreshSuggestions()
+        refreshSuggestions(cachedBefore)
     }
 
-    private fun refreshSuggestions() {
+    private fun refreshSuggestions(cachedBeforeCursor: String? = null) {
         val state = _uiState.value
+        val settings = latestSettings
         if (state.isSensitiveField) {
+            suggestionJob?.cancel()
             if (state.suggestions.isNotEmpty()) _uiState.update { it.copy(suggestions = emptyList()) }
             return
         }
 
         if (state.mode == KeyboardMode.CHINESE_PINYIN) {
-            val before = inputTarget.getTextBeforeCursor(16)
+            val before = cachedBeforeCursor ?: inputTarget.getTextBeforeCursor(16)
             val pinyin = PinyinComposer.extractTrailingPinyin(before)
             val candidates = PinyinComposer.candidates(pinyin, limit = 8)
             _uiState.update { it.copy(suggestions = candidates) }
             return
         }
 
-        if (!latestSettings.suggestionsEnabled) {
+        if (!settings.suggestionsEnabled) {
+            suggestionJob?.cancel()
             if (state.suggestions.isNotEmpty()) _uiState.update { it.copy(suggestions = emptyList()) }
             return
         }
 
-        val before = inputTarget.getTextBeforeCursor(64)
-        val token = suggestionEngine.extractCurrentToken(before)
+        val before = cachedBeforeCursor ?: inputTarget.getTextBeforeCursor(64)
+        val mode = state.mode
+        val suggestionLang = settings.suggestionLanguage
+        val spellCheck = settings.spellCheckingEnabled
+        val nextWord = settings.nextWordSuggestionsEnabled
+        val emojiEnabled = settings.emojiSuggestionsEnabled
+        val skinTone = settings.defaultEmojiSkinTone
 
-        val wordMatches = if (state.mode == KeyboardMode.MYANMAR) {
-            suggestionEngine.suggest(token, isSensitiveField = false, limit = 5)
-        } else {
-            emptyList()
+        suggestionJob?.cancel()
+        suggestionJob = scope.launch(Dispatchers.Default) {
+            val token = suggestionEngine.extractCurrentToken(before)
+
+            val wordMatches = when {
+                token.isEmpty() && nextWord && before.lastOrNull()?.isWhitespace() == true -> {
+                    suggestionEngine.suggestNextWords(
+                        textBeforeCursor = before,
+                        isSensitiveField = false,
+                        suggestionLanguage = suggestionLang,
+                        limit = 4
+                    )
+                }
+                token.isNotEmpty() && (mode == KeyboardMode.MYANMAR || isLatinAutoPeriodLanguage(mode) || suggestionLang == "both") -> {
+                    suggestionEngine.suggest(
+                        token = token,
+                        isSensitiveField = false,
+                        suggestionLanguage = if (isLatinAutoPeriodLanguage(mode) && suggestionLang == "my") "both" else suggestionLang,
+                        spellCheckingEnabled = spellCheck,
+                        limit = 5
+                    )
+                }
+                else -> emptyList()
+            }
+
+            val emojiMatches = if (emojiEnabled && token.length >= 2 &&
+                (mode == KeyboardMode.MYANMAR || isLatinAutoPeriodLanguage(mode))
+            ) {
+                EmojiData.suggestForText(token, skinTone = skinTone, limit = 2)
+            } else {
+                emptyList()
+            }
+
+            val combined = (wordMatches + emojiMatches).distinct().take(6)
+            _uiState.update { current ->
+                if (current.suggestions == combined) current else current.copy(suggestions = combined)
+            }
         }
-
-        val emojiMatches = if (latestSettings.emojiSuggestionsEnabled &&
-            (state.mode == KeyboardMode.MYANMAR || isLatinAutoPeriodLanguage(state.mode))
-        ) {
-            EmojiData.suggestForText(token, skinTone = latestSettings.defaultEmojiSkinTone, limit = 2)
-        } else {
-            emptyList()
-        }
-
-        val combined = (wordMatches + emojiMatches).distinct().take(6)
-        _uiState.update { it.copy(suggestions = combined) }
     }
 
     private fun isShiftCapsLockSupported(mode: KeyboardMode): Boolean =

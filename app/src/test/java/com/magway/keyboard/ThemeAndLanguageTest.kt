@@ -278,6 +278,10 @@ class ThemeAndLanguageTest {
         }
         assertTrue(EmojiData.search("myanmar").contains("🇲🇲"))
         assertTrue(EmojiData.search("ကျေးဇူး").any { it.contains("🙏") })
+        assertTrue("Emoji catalog should be comprehensive (got ${EmojiData.allItems.size})", EmojiData.allItems.size >= 500)
+        KeyboardLanguage.entries.forEach { lang ->
+            assertTrue("Language ${lang.code} must have a country flag", lang.flag.isNotBlank())
+        }
 
         // All 10 requested toolbar actions are registered
         listOf("EMOJI", "GIF", "STICKER", "CLIPBOARD", "LANGUAGES", "THEMES", "VOICE", "TRANSLATE", "SETTINGS", "MORE").forEach { id ->

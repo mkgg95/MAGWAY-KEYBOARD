@@ -120,6 +120,9 @@ import com.magway.keyboard.ui.screens.TypingSettingsScreen
 import com.magway.keyboard.ui.screens.VoiceTypingSettingsScreen
 import com.magway.keyboard.ui.screens.WelcomeScreen
 import com.magway.keyboard.ui.theme.MagwayAppTheme
+import com.magway.keyboard.ui.theme.buildAppTypography
+import com.magway.keyboard.ui.theme.LocalKeyboardFontFamily
+import com.magway.keyboard.ui.theme.resolveKeyboardFontFamily
 
 private object Routes {
     const val WELCOME = "welcome"
@@ -265,17 +268,29 @@ fun MagwayAppRoot(
 
     val transitionDuration = if (settings.reducedMotion) 0 else 220
 
+    val activeFontFamily = remember(settings.keyboardFontStyle, settings.customFontPath) {
+        resolveKeyboardFontFamily(settings.keyboardFontStyle, settings.customFontPath)
+    }
+    val dynamicTypography = remember(activeFontFamily) {
+        buildAppTypography(activeFontFamily)
+    }
+
     CompositionLocalProvider(
         LocalReducedMotion provides settings.reducedMotion,
-        LocalAppStrings provides strings
+        LocalAppStrings provides strings,
+        LocalKeyboardFontFamily provides activeFontFamily
     ) {
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme,
+            typography = dynamicTypography
+        ) {
         if (!hasLoadedSettings && startRoute == Routes.WELCOME) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
             )
-            return@CompositionLocalProvider
+            return@MaterialTheme
         }
 
         if (!settings.onboardingCompleted && startRoute == Routes.WELCOME) {
@@ -287,7 +302,7 @@ fun MagwayAppRoot(
                     vm.setOnboardingCompleted(true)
                 }
             )
-            return@CompositionLocalProvider
+            return@MaterialTheme
         }
 
         LaunchedEffect(pendingPostOnboardingRoute) {
@@ -555,8 +570,11 @@ fun MagwayAppRoot(
                                 settings = settings,
                                 personalWordsCount = personalWords.size,
                                 onToggleSuggestions = vm::setSuggestionsEnabled,
+                                onToggleNextWordSuggestions = vm::setNextWordSuggestionsEnabled,
                                 onToggleAutoCorrect = vm::setAutoCorrectEnabled,
+                                onToggleSpellChecking = vm::setSpellCheckingEnabled,
                                 onToggleEmojiSuggestions = vm::setEmojiSuggestionsEnabled,
+                                onSelectSuggestionLanguage = vm::setSuggestionLanguage,
                                 onOpenPersonalDictionary = { navController.navigate(Routes.PERSONAL_DICTIONARY) }
                             )
                         }
@@ -581,6 +599,9 @@ fun MagwayAppRoot(
                                 onToggleKeyShadow = vm::setKeyShadowEnabled,
                                 onToggleKeyPressAnimation = vm::setKeyPressAnimationEnabled,
                                 onOpacityChange = vm::setKeyboardOpacityOverride,
+                                onSelectFontStyle = vm::setKeyboardFontStyle,
+                                onImportCustomFont = vm::importCustomFontFromUri,
+                                onClearCustomFont = vm::clearCustomFont,
                                 onOpenThemes = { navigateTopLevel(Routes.THEMES) },
                                 onEditCurrentTheme = {
                                     themeBeingEdited = if (activeTheme.isBuiltIn) {
@@ -712,6 +733,7 @@ fun MagwayAppRoot(
                 }
             )
         }
+        }
     }
 }
 
@@ -722,7 +744,7 @@ private fun FloatingBottomNavBar(
     reducedMotion: Boolean,
     onSelectTab: (String) -> Unit
 ) {
-    val barShape = RoundedCornerShape(26.dp)
+    val barShape = RoundedCornerShape(28.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -735,24 +757,24 @@ private fun FloatingBottomNavBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 12.dp,
+                    elevation = 14.dp,
                     shape = barShape,
-                    ambientColor = Color(0xFF475569).copy(alpha = 0.16f),
-                    spotColor = Color(0xFF334155).copy(alpha = 0.18f)
+                    ambientColor = Color(0xFF6366F1).copy(alpha = 0.14f),
+                    spotColor = Color(0xFF334155).copy(alpha = 0.16f)
                 )
                 .clip(barShape)
-                .background(Color(0xFFD5DFEA).copy(alpha = 0.85f))
-                .padding(bottom = 2.5.dp)
+                .background(Color(0xFFDCE1EE).copy(alpha = 0.90f))
+                .padding(bottom = 3.dp)
                 .clip(barShape)
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.99f),
-                            Color(0xFFF6F9FC)
+                            Color(0xFFFFFFFF),
+                            Color(0xFFFBFCFF)
                         )
                     )
                 )
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f), barShape)
+                .border(1.dp, Color.White.copy(alpha = 0.95f), barShape)
         ) {
             Row(
                 modifier = Modifier
@@ -764,12 +786,12 @@ private fun FloatingBottomNavBar(
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val pillColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        targetValue = if (selected) Color(0xFFEEF2FF) else Color.Transparent,
                         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
                         label = "nav_pill_${tab.route}"
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = if (selected) Color(0xFF6366F1) else Color(0xFF475569),
                         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
                         label = "nav_tint_${tab.route}"
                     )
@@ -783,14 +805,14 @@ private fun FloatingBottomNavBar(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 52.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(pillColor)
                             .then(
                                 if (selected) {
                                     Modifier.border(
                                         width = 1.dp,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(18.dp)
+                                        color = Color(0xFF6366F1).copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(20.dp)
                                     )
                                 } else {
                                     Modifier

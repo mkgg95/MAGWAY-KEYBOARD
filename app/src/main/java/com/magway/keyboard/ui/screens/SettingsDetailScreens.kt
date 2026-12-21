@@ -811,8 +811,11 @@ fun SuggestionsSettingsScreen(
     settings: KeyboardSettings,
     personalWordsCount: Int,
     onToggleSuggestions: (Boolean) -> Unit,
+    onToggleNextWordSuggestions: (Boolean) -> Unit = {},
     onToggleAutoCorrect: (Boolean) -> Unit,
+    onToggleSpellChecking: (Boolean) -> Unit = {},
     onToggleEmojiSuggestions: (Boolean) -> Unit,
+    onSelectSuggestionLanguage: (String) -> Unit = {},
     onOpenPersonalDictionary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -835,10 +838,26 @@ fun SuggestionsSettingsScreen(
                         showDivider = true
                     )
                     IconSwitchRow(
+                        icon = Icons.Rounded.SpaceBar,
+                        title = if (strings.isEnglish) "Next-Word Suggestions" else "နောက်စာလုံး ခန့်မှန်းချက်",
+                        checked = settings.nextWordSuggestionsEnabled,
+                        onCheckedChange = onToggleNextWordSuggestions,
+                        badgeColor = BadgeBlue,
+                        showDivider = true
+                    )
+                    IconSwitchRow(
                         icon = Icons.Rounded.AutoFixHigh,
                         title = if (strings.isEnglish) "Auto Correction" else "အလိုအလျောက် စာပြင်စနစ်",
                         checked = settings.autoCorrectEnabled,
                         onCheckedChange = onToggleAutoCorrect,
+                        badgeColor = BadgeBlue,
+                        showDivider = true
+                    )
+                    IconSwitchRow(
+                        icon = Icons.Rounded.Spellcheck,
+                        title = if (strings.isEnglish) "Myanmar Spell Check" else "စာလုံးပေါင်း စစ်ဆေးမှု",
+                        checked = settings.spellCheckingEnabled,
+                        onCheckedChange = onToggleSpellChecking,
                         badgeColor = BadgeBlue,
                         showDivider = true
                     )
@@ -850,6 +869,44 @@ fun SuggestionsSettingsScreen(
                         badgeColor = BadgeBlue,
                         showDivider = false
                     )
+                }
+            }
+        }
+        item {
+            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+                ProductSurfaceCard {
+                    Text(
+                        text = if (strings.isEnglish) "Suggestion Language" else "အကြံပြုချက် ဘာသာစကား",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("my" to "🇲🇲 မြန်မာ", "en" to "🇺🇸 EN", "both" to "🌐 နှစ်မျိုးလုံး").forEach { (code, label) ->
+                            val selected = settings.suggestionLanguage == code
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
+                                    .clickable { onSelectSuggestionLanguage(code) }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -885,6 +942,9 @@ fun AppearanceSettingsScreen(
     onToggleKeyShadow: (Boolean) -> Unit = {},
     onToggleKeyPressAnimation: (Boolean) -> Unit = {},
     onOpacityChange: (Float?) -> Unit = {},
+    onSelectFontStyle: (String) -> Unit = {},
+    onImportCustomFont: (Uri, (Result<String>) -> Unit) -> Unit = { _, _ -> },
+    onClearCustomFont: () -> Unit = {},
     onOpenThemes: () -> Unit = {},
     onEditCurrentTheme: () -> Unit = {},
     onSaveAppearance: (
@@ -915,6 +975,21 @@ fun AppearanceSettingsScreen(
     var showVisualPalette by remember { mutableStateOf(true) }
     var showSizeSliders by remember { mutableStateOf(true) }
     var appliedNotice by remember { mutableStateOf(false) }
+    var fontStatusMessage by remember { mutableStateOf<String?>(null) }
+
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportCustomFont(uri) { result ->
+                result.onSuccess { name ->
+                    fontStatusMessage = "Font \"$name\" ကို အသုံးပြုထားပါသည်"
+                }.onFailure { err ->
+                    fontStatusMessage = err.message ?: "Font ဖိုင် ဖတ်၍မရပါ"
+                }
+            }
+        }
+    }
 
     // Draft customization state synced to activeTheme & settings
     var draftBgColor by remember(activeTheme.id) { mutableStateOf(activeTheme.backgroundColor) }
@@ -1022,6 +1097,111 @@ fun AppearanceSettingsScreen(
                     theme = previewTheme,
                     heightDp = 156.dp
                 )
+            }
+        }
+
+        // Font Style & Custom .TTF Import (Padauk Rounded, Noto Sans Myanmar, or user's PaOhMyanmarPyum.ttf)
+        item {
+            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+                ProductSurfaceCard {
+                    Text(
+                        text = if (strings.isEnglish) "Keyboard Font Style" else "ကီးဘုတ် Font ပုံစံ",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (strings.isEnglish) {
+                            "Padauk is bundled for clean rounded Myanmar glyphs. Import your own .ttf/.otf font (such as PaOhMyanmarPyum.ttf from zFont2) anytime."
+                        } else {
+                            "Padauk (Rounded) Font ကို မူလထည့်သွင်းပေးထားပါသည်။ zFont2 မှ PaOhMyanmarPyum.ttf သို့မဟုတ် မိမိကြိုက်ရာ .ttf Font ဖိုင်ကို ကိုယ်တိုင် Import လုပ်သုံးနိုင်ပါသည်။"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val options = listOf(
+                            "PADAUK" to "Padauk",
+                            "NOTO" to "Noto MM",
+                            "CUSTOM" to (settings.customFontName?.take(10) ?: "Custom")
+                        )
+                        options.forEach { (styleCode, label) ->
+                            val isSelected = settings.keyboardFontStyle == styleCode
+                            val canSelect = styleCode != "CUSTOM" || !settings.customFontPath.isNullOrBlank()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceContainer
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        if (canSelect) onSelectFontStyle(styleCode)
+                                        else fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Secondary3DButton(
+                            onClick = {
+                                fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
+                            },
+                            height = 46.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("import_custom_font_button")
+                        ) {
+                            Icon(Icons.Rounded.TextFields, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (strings.isEnglish) "Import .TTF Font" else "Font ဖိုင် (.ttf) ရွေးမည်", maxLines = 1)
+                        }
+                        if (!settings.customFontPath.isNullOrBlank()) {
+                            Secondary3DButton(
+                                onClick = {
+                                    onClearCustomFont()
+                                    fontStatusMessage = "Padauk Font သို့ ပြန်ပြောင်းထားပါသည်"
+                                },
+                                height = 46.dp
+                            ) {
+                                Text(if (strings.isEnglish) "Clear" else "ဖျက်", maxLines = 1)
+                            }
+                        }
+                    }
+                    if (!fontStatusMessage.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = fontStatusMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
         }
 

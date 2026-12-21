@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -63,6 +64,13 @@ import com.magway.keyboard.ui.LocalAppStrings
 import com.magway.keyboard.ui.components.CompactNavRow
 import com.magway.keyboard.ui.components.CompactSectionHeader
 import com.magway.keyboard.ui.components.ProductSurfaceCard
+import com.magway.keyboard.ui.theme.BadgeBlue
+import com.magway.keyboard.ui.theme.BadgeGreen
+import com.magway.keyboard.ui.theme.BadgeIndigo
+import com.magway.keyboard.ui.theme.BadgeOrange
+import com.magway.keyboard.ui.theme.BadgePink
+import com.magway.keyboard.ui.theme.BadgePurple
+import com.magway.keyboard.ui.theme.BadgeTeal
 
 private data class SettingsSectionGroup(
     val headerMy: String,
@@ -103,7 +111,7 @@ fun SettingsHubScreen(
     onOpenEmojiSettings: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenPrivacy: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenDataBackup: () -> Unit = {},
+    onOpenDataBackup: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onOpenHelp: () -> Unit,
     onBack: (() -> Unit)? = null,
@@ -114,9 +122,9 @@ fun SettingsHubScreen(
     var searchQuery by remember { mutableStateOf("") }
     var showSearchBar by remember { mutableStateOf(false) }
 
-    val primaryBadge = MaterialTheme.colorScheme.primary
-    val secondaryBadge = MaterialTheme.colorScheme.secondary
-    val tertiaryBadge = MaterialTheme.colorScheme.tertiary
+    val primaryBadge = BadgeBlue
+    val secondaryBadge = BadgePurple
+    val tertiaryBadge = BadgePink
 
     val sections = remember(settings, activeTheme, personalWordsCount, clipboardCount, activeLang, primaryBadge, secondaryBadge, tertiaryBadge) {
         listOf(
@@ -186,7 +194,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.AccessibilityNew,
-                        badgeColor = primaryBadge,
+                        badgeColor = BadgeGreen,
                         titleMy = "ကီးဘုတ် လုပ်ဆောင်ချက်",
                         titleEn = "Keyboard Behavior",
                         subtitleMy = "Height, One-Handed Mode, Delay",
@@ -196,7 +204,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Book,
-                        badgeColor = secondaryBadge,
+                        badgeColor = BadgeTeal,
                         titleMy = "အဘိဓာန်နှင့် ကိုယ်ပိုင်စာလုံး",
                         titleEn = "Dictionary & Personalization",
                         subtitleMy = "Personal Dictionary ($personalWordsCount)",
@@ -206,7 +214,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Lock,
-                        badgeColor = tertiaryBadge,
+                        badgeColor = BadgeIndigo,
                         titleMy = "ကိုယ်ရေးလုံခြုံမှု",
                         titleEn = "Privacy & Security",
                         subtitleMy = "Permissions, Offline Safety",
@@ -232,7 +240,7 @@ fun SettingsHubScreen(
                 rows = listOf(
                     SettingsRowSpec(
                         icon = Icons.Rounded.Settings,
-                        badgeColor = primaryBadge,
+                        badgeColor = BadgeGreen,
                         titleMy = "ကီးဘုတ် ဖွင့်လှစ်မှု",
                         titleEn = "Keyboard Activation",
                         subtitleMy = "Enable & Select Default IME",
@@ -242,7 +250,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Mic,
-                        badgeColor = secondaryBadge,
+                        badgeColor = BadgeOrange,
                         titleMy = "Voice Typing",
                         titleEn = "Voice Typing",
                         subtitleMy = "Speech Language (${settings.voiceLanguageCode})",
@@ -269,6 +277,16 @@ fun SettingsHubScreen(
                         subtitleEn = if (settings.clipboardHistoryEnabled) "$clipboardCount saved" else "Off",
                         keywords = "clipboard history copy paste pin",
                         onClick = onOpenClipboardSettings
+                    ),
+                    SettingsRowSpec(
+                        icon = Icons.Rounded.Save,
+                        badgeColor = BadgeIndigo,
+                        titleMy = "Data & Backup",
+                        titleEn = "Data & Backup",
+                        subtitleMy = "Export / Import JSON & Reset",
+                        subtitleEn = "Export / Import JSON & Reset",
+                        keywords = "backup restore export import json clear reset data",
+                        onClick = onOpenDataBackup
                     ),
                     SettingsRowSpec(
                         icon = Icons.AutoMirrored.Rounded.HelpOutline,
@@ -436,7 +454,7 @@ fun SettingsHubScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         UiLangChip(
-                            label = "မြန်မာ (Default)",
+                            label = "🇲🇲 မြန်မာ",
                             selected = settings.appUiLanguage != "en",
                             onClick = { onSetAppUiLanguage("my") },
                             modifier = Modifier
@@ -444,7 +462,7 @@ fun SettingsHubScreen(
                                 .testTag("ui_lang_my")
                         )
                         UiLangChip(
-                            label = "English",
+                            label = "🇺🇸 English",
                             selected = settings.appUiLanguage == "en",
                             onClick = { onSetAppUiLanguage("en") },
                             modifier = Modifier
@@ -468,15 +486,15 @@ private fun UiLangChip(
     Row(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(androidx.compose.foundation.shape.CircleShape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceContainer
             )
             .border(
-                1.dp,
+                if (selected) 1.5.dp else 1.dp,
                 if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(12.dp)
+                androidx.compose.foundation.shape.CircleShape
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -486,8 +504,8 @@ private fun UiLangChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
     }

@@ -113,8 +113,12 @@ object UnicodeComposer {
 
         val ch = input[0]
 
-        // 1. Handle pending visual-order 'ေ' (user tapped 'ေ' before consonant)
-        if (pendingVisualE && textBeforeCursor.endsWith(CHAR_E_VOWEL)) {
+        // 1. Handle visual-order 'ေ' (user tapped 'ေ' before consonant)
+        // Reorder even if pendingVisualE was cleared by an intervening cursor callback,
+        // as long as the trailing 'ေ' is genuinely standalone / leading a new syllable.
+        val hasLeadingE = textBeforeCursor.endsWith(CHAR_E_VOWEL) &&
+            (pendingVisualE || isDanglingLeadingE(textBeforeCursor))
+        if (hasLeadingE) {
             if (isBaseConsonantOrIndependent(ch)) {
                 // Reorder: replace trailing 'ေ' with '<consonant>ေ'
                 return CompositionResult(
@@ -246,6 +250,27 @@ object UnicodeComposer {
             }
         }
         return true
+    }
+
+    /**
+     * Returns true when [textBeforeCursor] ends with a visual-order 'ေ' that is NOT attached
+     * to a preceding bare consonant/medial — e.g.:
+     *  - "ေ" (start of text)
+     *  - "မင်္ဂလာ ေ" (after whitespace)
+     *  - "နေေ" (previous syllable already has 'ေ' or another vowel/asat/tone)
+     *  - "မန္ေ" (previous syllable already completed with asat)
+     */
+    internal fun isDanglingLeadingE(textBeforeCursor: String): Boolean {
+        if (!textBeforeCursor.endsWith(CHAR_E_VOWEL)) return false
+        val beforeE = textBeforeCursor.dropLast(1)
+        if (beforeE.isEmpty()) return true
+        val prevSyllable = extractTrailingSyllable(beforeE)
+        // If there is no active Myanmar syllable before 'ေ' (space, punctuation, virama, digit, Latin),
+        // then this 'ေ' is unequivocally starting a new syllable in visual order.
+        if (prevSyllable.isEmpty()) return true
+        // If the previous syllable already had a vowel/asat/tone mark, 'ေ' could NOT attach to it
+        // and therefore started a brand-new syllable in visual order.
+        return !canAttachEVowelToSyllable(prevSyllable)
     }
 
     internal fun insertMarkIntoSyllable(syllable: String, newMark: Char): String {

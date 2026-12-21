@@ -147,7 +147,14 @@ class MagwayInputMethodService :
                     onOpenSettings = { controller.openAppScreen("settings") },
                     onSetOneHandedMode = { mode ->
                         serviceScope.launch { app.settingsRepository.setOneHandedMode(mode) }
-                    }
+                    },
+                    onTranslateSourceChange = controller::setTranslateSourceLang,
+                    onTranslateTargetChange = controller::setTranslateTargetLang,
+                    onSwapTranslateLanguages = controller::swapTranslateLanguages,
+                    onTranslateInputChange = controller::setTranslateInput,
+                    onPullTextForTranslate = { controller.pullTextForTranslate(autoRunIfNonEmpty = true) },
+                    onRunTranslate = { controller.runTranslate() },
+                    onInsertTranslatedText = { controller.insertTranslatedText(it) }
                 )
             }
         }

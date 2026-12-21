@@ -312,46 +312,46 @@ fun ThemeGalleryScreen(
                         storeTabs.forEach { cat ->
                             val isSel = selectedCategory == cat
                             val pillTop by animateColorAsState(
-                                targetValue = if (isSel) Color(0xFF567DB5) else Color(0xFFFFFFFF),
+                                targetValue = if (isSel) Color(0xFF6366F1) else Color(0xFFFFFFFF),
                                 animationSpec = tween(200),
                                 label = "cat_top_${cat.name}"
                             )
                             val pillBottom by animateColorAsState(
-                                targetValue = if (isSel) MaterialTheme.colorScheme.primary else Color(0xFFF3F6FA),
+                                targetValue = if (isSel) Color(0xFFA855F7) else Color(0xFFF5F6FA),
                                 animationSpec = tween(200),
                                 label = "cat_bot_${cat.name}"
                             )
                             val pillLip by animateColorAsState(
-                                targetValue = if (isSel) Color(0xFF2C4B7B) else Color(0xFFCBD5E1),
+                                targetValue = if (isSel) Color(0xFF4338CA) else Color(0xFFD5DAE8),
                                 animationSpec = tween(200),
                                 label = "cat_lip_${cat.name}"
                             )
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 44.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .shadow(
-                                        elevation = if (isSel) 4.dp else 2.dp,
+                                        elevation = if (isSel) 5.dp else 2.dp,
                                         shape = CircleShape,
-                                        ambientColor = Color(0xFF475569).copy(alpha = 0.16f)
+                                        ambientColor = Color(0xFF6366F1).copy(alpha = if (isSel) 0.24f else 0.10f)
                                     )
                                     .clip(CircleShape)
                                     .background(pillLip)
-                                    .padding(bottom = if (isSel) 2.5.dp else 2.dp)
+                                    .padding(bottom = if (isSel) 3.dp else 2.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.verticalGradient(listOf(pillTop, pillBottom)))
+                                    .background(Brush.horizontalGradient(listOf(pillTop, pillBottom)))
                                     .border(
                                         width = 1.dp,
-                                        color = if (isSel) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.85f),
+                                        color = if (isSel) Color.White.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outline,
                                         shape = CircleShape
                                     )
                                     .clickable { selectedCategory = cat }
-                                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = cat.label(strings.isEnglish),
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
                                     color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
                                 )
                             }
@@ -360,30 +360,30 @@ fun ThemeGalleryScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Calm Soft Slate-Blue & Muted Teal Hero Banner Card (non-glaring)
+                    // Indigo-Purple-Pink Tactile 3D Hero Banner Card (matches reference palette)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .shadow(
-                                elevation = 8.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                elevation = 12.dp,
+                                shape = RoundedCornerShape(24.dp),
+                                ambientColor = Color(0xFF6366F1).copy(alpha = 0.28f),
+                                spotColor = Color(0xFFA855F7).copy(alpha = 0.26f)
                             )
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xFF2C4B7B))
-                            .padding(bottom = 3.dp)
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF4338CA))
+                            .padding(bottom = 3.5.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        Color(0xFF3E649E),
-                                        Color(0xFF5276AB),
-                                        Color(0xFF4A8EA3)
+                                        Color(0xFF6366F1),
+                                        Color(0xFF8B5CF6),
+                                        Color(0xFFA855F7)
                                     )
                                 )
                             )
-                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.38f), RoundedCornerShape(24.dp))
                             .padding(16.dp)
                     ) {
                         Row(
@@ -418,8 +418,8 @@ fun ThemeGalleryScreen(
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 40.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF2C4B7B).copy(alpha = 0.85f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                                            .background(Color(0xFF312E81).copy(alpha = 0.85f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
                                             .clickable { selectedCategory = ThemeCategory.PREMIUM }
                                             .padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -994,7 +994,7 @@ private fun StoreThemeGridCard(
         modifier = modifier
             .then(
                 if (isSelected) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp))
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(22.dp))
                 } else {
                     Modifier
                 }
@@ -1051,47 +1051,47 @@ private fun StoreThemeGridCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Raised 3D Preview action (never auto-applies)
+            // Raised 3D Secondary Pill: Preview (48.dp min touch target)
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 42.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFCBD5E1))
+                    .clip(CircleShape)
+                    .background(Color(0xFFC7D2FE))
                     .padding(bottom = 2.5.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F5F9))))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FF))))
+                    .border(1.1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape)
                     .clickable(onClick = onPreview)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (isEnglish) "Preview" else "ကြည့်ရန်",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = Color(0xFF4338CA),
                     maxLines = 1
                 )
             }
 
-            // Raised 3D Apply / Selected action
+            // Raised 3D Primary Pill: Apply / Selected (48.dp min touch target)
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minHeight = 42.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .weight(1.1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) Color(0xFF1F7457) else Color(0xFF2C4B7B))
+                    .clip(CircleShape)
+                    .background(if (isSelected) Color(0xFF047857) else Color(0xFF4338CA))
                     .padding(bottom = 2.5.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(CircleShape)
                     .background(
                         if (isSelected) {
-                            Brush.verticalGradient(listOf(Color(0xFF3CB087), StatusSuccess))
+                            Brush.horizontalGradient(listOf(Color(0xFF10B981), Color(0xFF059669)))
                         } else {
-                            Brush.verticalGradient(listOf(Color(0xFF567DB5), MaterialTheme.colorScheme.primary))
+                            Brush.horizontalGradient(listOf(Color(0xFF6366F1), Color(0xFFA855F7)))
                         }
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
                     .clickable(onClick = onApply)
                     .padding(horizontal = 6.dp)
                     .testTag("apply_theme_${theme.id}$applyTagSuffix"),
@@ -1106,7 +1106,7 @@ private fun StoreThemeGridCard(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = "Selected",
                             tint = Color.White,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                     Text(
@@ -1115,7 +1115,7 @@ private fun StoreThemeGridCard(
                         } else {
                             if (isEnglish) "Apply" else "သုံးမည်"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1

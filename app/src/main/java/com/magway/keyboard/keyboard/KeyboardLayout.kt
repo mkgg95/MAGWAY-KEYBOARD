@@ -33,9 +33,9 @@ object KeyboardLayout {
             KeyboardMode.SYMBOLS_2 -> symbolsPage2Rows(showLanguageSwitch, activeLanguageLabel)
         }
         val isLetterMode = mode != KeyboardMode.SYMBOLS_1 && mode != KeyboardMode.SYMBOLS_2
-        if (!numberRowEnabled || !isLetterMode || mode == KeyboardMode.MYANMAR) return baseRows
+        if (!numberRowEnabled || !isLetterMode) return baseRows
 
-        val digits = if ((mode == KeyboardMode.MON || mode == KeyboardMode.SHAN) && useMyanmarDigits) {
+        val digits = if ((mode == KeyboardMode.MYANMAR || mode == KeyboardMode.MON || mode == KeyboardMode.SHAN) && useMyanmarDigits) {
             listOf("၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉", "၀")
         } else {
             listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")

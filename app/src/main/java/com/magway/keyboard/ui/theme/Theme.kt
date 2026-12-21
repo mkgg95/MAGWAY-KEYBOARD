@@ -1,11 +1,13 @@
 package com.magway.keyboard.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 
 private val MagwayDarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
@@ -14,10 +16,10 @@ private val MagwayDarkColorScheme = darkColorScheme(
     onPrimaryContainer = DarkOnPrimaryContainer,
     secondary = DarkSecondary,
     onSecondary = Color(0xFF04182E),
-    secondaryContainer = Color(0xFF183059),
-    onSecondaryContainer = Color(0xFFDCE8FF),
+    secondaryContainer = Color(0xFF3B0764),
+    onSecondaryContainer = Color(0xFFF3E8FF),
     tertiary = DarkAccentCyan,
-    onTertiary = Color(0xFF04222B),
+    onTertiary = Color(0xFF500724),
     background = DarkBackground,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,
@@ -41,7 +43,7 @@ private val MagwayLightColorScheme = lightColorScheme(
     secondary = LightSecondary,
     onSecondary = Color.White,
     secondaryContainer = LightSecondaryContainer,
-    onSecondaryContainer = LightOnPrimaryContainer,
+    onSecondaryContainer = Color(0xFF581C87),
     tertiary = LightAccentCyanDeep,
     onTertiary = Color.White,
     background = LightBackground,
@@ -54,7 +56,7 @@ private val MagwayLightColorScheme = lightColorScheme(
     surfaceContainer = LightSurfaceContainer,
     surfaceContainerHigh = LightSurfaceContainerHigh,
     outline = LightOutline,
-    outlineVariant = LightOutline.copy(alpha = 0.7f),
+    outlineVariant = LightOutline.copy(alpha = 0.85f),
     error = StatusError,
     onError = Color.White
 )
@@ -62,13 +64,17 @@ private val MagwayLightColorScheme = lightColorScheme(
 @Composable
 fun MagwayAppTheme(
     darkTheme: Boolean = false,
+    fontFamily: FontFamily = PadaukFontFamily,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) MagwayDarkColorScheme else MagwayLightColorScheme
+    val typography = remember(fontFamily) { buildAppTypography(fontFamily) }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalKeyboardFontFamily provides fontFamily) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content
+        )
+    }
 }

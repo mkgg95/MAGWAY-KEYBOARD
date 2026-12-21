@@ -104,7 +104,7 @@ fun ProductSurfaceCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(22.dp)
     val reducedMotion = LocalReducedMotion.current
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -122,20 +122,20 @@ fun ProductSurfaceCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (pressed && onClick != null) 2.dp else 6.dp,
+                elevation = if (pressed && onClick != null) 3.dp else 10.dp,
                 shape = shape,
-                ambientColor = Color(0xFF475569).copy(alpha = 0.14f),
-                spotColor = Color(0xFF334155).copy(alpha = 0.16f)
+                ambientColor = Color(0xFF6366F1).copy(alpha = 0.12f),
+                spotColor = Color(0xFF475569).copy(alpha = 0.16f)
             )
             .clip(shape)
-            .background(Color(0xFFD5DFEA).copy(alpha = 0.85f))
-            .padding(bottom = if (pressed && onClick != null) 1.dp else 2.5.dp)
+            .background(Color(0xFFDCE1EE).copy(alpha = 0.92f))
+            .padding(bottom = if (pressed && onClick != null) 1.5.dp else 3.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
                         MaterialTheme.colorScheme.surface,
-                        Color(0xFFFBFDFE)
+                        Color(0xFFFDFDFF)
                     )
                 )
             )
@@ -253,27 +253,27 @@ fun Primary3DButton(
         label = "primary_btn_scale"
     )
 
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CircleShape
     val depthLip = 4.5.dp
-    val useRoyalGloss = accentColor == MaterialTheme.colorScheme.primary
-    val topColor = when {
+    val useBrandGradient = accentColor == MaterialTheme.colorScheme.primary
+    val leftTopColor = when {
         !enabled -> LightDisabledContainer
-        useRoyalGloss -> LightPrimaryGlossTop
+        useBrandGradient -> Color(0xFF6366F1)
         else -> accentColor
     }
-    val bottomColor = when {
+    val rightBottomColor = when {
         !enabled -> LightDisabledContainer
-        useRoyalGloss -> accentColor
+        useBrandGradient -> Color(0xFFA855F7)
         else -> Color(
-            red = (accentColor.red * 0.86f).coerceIn(0f, 1f),
-            green = (accentColor.green * 0.86f).coerceIn(0f, 1f),
-            blue = (accentColor.blue * 0.90f).coerceIn(0f, 1f),
+            red = (accentColor.red * 0.84f).coerceIn(0f, 1f),
+            green = (accentColor.green * 0.84f).coerceIn(0f, 1f),
+            blue = (accentColor.blue * 0.92f).coerceIn(0f, 1f),
             alpha = 1f
         )
     }
     val baseLipColor = when {
         !enabled -> Color.Transparent
-        useRoyalGloss -> LightPrimaryGlossBottom
+        useBrandGradient -> LightPrimaryGlossBottom
         else -> Color(
             red = (accentColor.red * 0.65f).coerceIn(0f, 1f),
             green = (accentColor.green * 0.65f).coerceIn(0f, 1f),
@@ -333,13 +333,13 @@ fun Primary3DButton(
                 .height(height)
                 .offset(y = pressOffsetY)
                 .clip(shape)
-                .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
+                .background(Brush.horizontalGradient(listOf(leftTopColor, rightBottomColor)))
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (enabled) 0.42f else 0.25f),
-                            Color.Black.copy(alpha = if (enabled) 0.14f else 0.05f)
+                            Color.White.copy(alpha = if (enabled) 0.50f else 0.25f),
+                            Color.White.copy(alpha = 0.08f)
                         )
                     ),
                     shape = shape
@@ -384,12 +384,12 @@ fun Secondary3DButton(
         label = "secondary_btn_scale"
     )
 
-    val shape = RoundedCornerShape(16.dp)
+    val shape = CircleShape
     val depthLip = 3.5.dp
-    val topColor = if (enabled) MaterialTheme.colorScheme.surface else LightDisabledContainer
-    val bottomColor = if (enabled) Color(0xFFF3F6FA) else LightDisabledContainer
-    val baseLipColor = if (enabled) Color(0xFFCBD5E1) else Color.Transparent
-    val tintColor = if (enabled) MaterialTheme.colorScheme.primary else LightDisabledContent
+    val topColor = if (enabled) Color(0xFFFFFFFF) else LightDisabledContainer
+    val bottomColor = if (enabled) Color(0xFFF5F6FF) else LightDisabledContainer
+    val baseLipColor = if (enabled) Color(0xFFC7D2FE) else Color.Transparent
+    val tintColor = if (enabled) Color(0xFF4F46E5) else LightDisabledContent
 
     Box(
         modifier = modifier
@@ -441,8 +441,8 @@ fun Secondary3DButton(
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
                 .border(
-                    1.dp,
-                    if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outline,
+                    1.25.dp,
+                    if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline,
                     shape
                 )
                 .padding(horizontal = 16.dp),
@@ -552,15 +552,29 @@ fun CompactNavRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(boxColor),
+                    .size(44.dp)
+                    .shadow(
+                        elevation = 5.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        ambientColor = resolvedBadgeBg.copy(alpha = 0.22f),
+                        spotColor = resolvedBadgeBg.copy(alpha = 0.22f)
+                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFE2E8F0).copy(alpha = 0.85f))
+                    .padding(bottom = 2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA))
+                        )
+                    )
+                    .border(1.dp, Color.White, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = resolvedTint,
+                    tint = resolvedBadgeBg,
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -578,7 +592,7 @@ fun CompactNavRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -589,8 +603,8 @@ fun CompactNavRow(
                 Text(
                     text = trailingValue,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -632,15 +646,24 @@ fun SettingsNavRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accentColor),
+                    .size(44.dp)
+                    .shadow(
+                        elevation = 5.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        ambientColor = accentColor.copy(alpha = 0.22f)
+                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFE2E8F0).copy(alpha = 0.85f))
+                    .padding(bottom = 2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF5F6FA))))
+                    .border(1.dp, Color.White, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = Color.White,
+                    tint = accentColor,
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -655,7 +678,7 @@ fun SettingsNavRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Icon(
@@ -843,30 +866,30 @@ fun StatusBadge(
     text: String,
     modifier: Modifier = Modifier
 ) {
-    val (color, icon) = when (tone) {
-        StatusTone.SUCCESS -> StatusSuccess to Icons.Rounded.CheckCircle
-        StatusTone.WARNING -> StatusWarning to Icons.Rounded.ErrorOutline
-        StatusTone.NEUTRAL -> MaterialTheme.colorScheme.primary to Icons.Rounded.Info
+    val (bgColor, fgColor, icon) = when (tone) {
+        StatusTone.SUCCESS -> Triple(Color(0xFFDCFCE7), Color(0xFF047857), Icons.Rounded.CheckCircle)
+        StatusTone.WARNING -> Triple(Color(0xFFFEF3C7), Color(0xFFB45309), Icons.Rounded.ErrorOutline)
+        StatusTone.NEUTRAL -> Triple(Color(0xFFEEF2FF), Color(0xFF4338CA), Icons.Rounded.Info)
     }
 
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.38f), CircleShape)
+            .background(bgColor)
+            .border(1.dp, fgColor.copy(alpha = 0.22f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = color,
+            tint = fgColor,
             modifier = Modifier.size(14.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = text,
-            color = color,
+            color = fgColor,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

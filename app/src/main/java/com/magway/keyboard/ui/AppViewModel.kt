@@ -257,6 +257,52 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setFontSizeSp(sizeSp)
     }
 
+    fun setKeyboardFontStyle(style: String) = viewModelScope.launch {
+        settingsRepository.setKeyboardFontStyle(style)
+    }
+
+    fun importCustomFontFromUri(uri: Uri, onResult: (Result<String>) -> Unit) = viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val appCtx = getApplication<Application>()
+                val fontsDir = java.io.File(appCtx.filesDir, "fonts").apply { mkdirs() }
+                val destFile = java.io.File(fontsDir, "custom_keyboard_font.ttf")
+                val inputStream = appCtx.contentResolver.openInputStream(uri)
+                    ?: error("Font ဖိုင်ကို ဖွင့်၍မရပါ")
+                inputStream.use { input ->
+                    destFile.outputStream().use { out -> input.copyTo(out) }
+                }
+                if (destFile.length() < 1024L || destFile.length() > 25L * 1024L * 1024L) {
+                    destFile.delete()
+                    error("မှန်ကန်သော .ttf / .otf Font ဖိုင် မဟုတ်ပါ")
+                }
+                // Validate that Android can actually parse the typeface before saving it.
+                android.graphics.Typeface.createFromFile(destFile)
+                    ?: error("ဤ Font ဖိုင်ကို ဖတ်၍မရပါ")
+                val displayName = appCtx.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }?.takeIf { it.isNotBlank() } ?: "Custom Font.ttf"
+                settingsRepository.setCustomFont(destFile.absolutePath, displayName)
+                displayName
+            }
+        }
+        onResult(result)
+    }
+
+    fun clearCustomFont() = viewModelScope.launch {
+        withContext(Dispatchers.IO) {
+            val fontsDir = java.io.File(getApplication<Application>().filesDir, "fonts")
+            java.io.File(fontsDir, "custom_keyboard_font.ttf").delete()
+        }
+        settingsRepository.setCustomFont(null, null)
+    }
+
     fun setKeyCornerRadiusDp(radiusDp: Float) = viewModelScope.launch {
         settingsRepository.setKeyCornerRadiusDp(radiusDp)
     }

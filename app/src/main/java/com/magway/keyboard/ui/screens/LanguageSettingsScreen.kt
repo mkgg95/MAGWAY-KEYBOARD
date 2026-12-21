@@ -62,17 +62,17 @@ import com.magway.keyboard.ui.theme.BadgeBlue
 
 private data class QuickLanguageSpec(
     val code: String,
-    val shortBadge: String,
+    val flag: String,
     val title: String
 )
 
 private val PRIMARY_SELECT_LANGUAGES = listOf(
-    QuickLanguageSpec("my", "MY", "မြန်မာ (Myanmar)"),
-    QuickLanguageSpec("en", "EN", "English"),
-    QuickLanguageSpec("th", "TH", "Thai (ไทย)"),
-    QuickLanguageSpec("zh", "ZH", "Chinese (中文)"),
-    QuickLanguageSpec("ja", "JA", "Japanese (日本語)"),
-    QuickLanguageSpec("ko", "KO", "Korean (한국어)")
+    QuickLanguageSpec("my", "🇲🇲", "မြန်မာ (Myanmar)"),
+    QuickLanguageSpec("en", "🇺🇸", "English"),
+    QuickLanguageSpec("th", "🇹🇭", "Thai (ไทย)"),
+    QuickLanguageSpec("zh", "🇨🇳", "Chinese (中文)"),
+    QuickLanguageSpec("ja", "🇯🇵", "Japanese (日本語)"),
+    QuickLanguageSpec("ko", "🇰🇷", "Korean (한국어)")
 )
 
 @Composable
@@ -142,24 +142,23 @@ fun LanguageSettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .padding(end = 10.dp)
-                                    .size(width = 34.dp, height = 26.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(width = 38.dp, height = 30.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(
-                                        if (isActive) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.primaryContainer
+                                        if (isActive) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainer
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = spec.shortBadge,
-                                    color = if (isActive) Color.White else MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
+                                    text = spec.flag,
+                                    fontSize = 18.sp
                                 )
                             }
                             Text(
                                 text = spec.title,
                                 style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
@@ -322,18 +321,25 @@ fun LanguageSettingsScreen(
                                         .padding(horizontal = 8.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isActive) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainer
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(text = lang.flag, fontSize = 18.sp)
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = lang.nativeName,
                                                 style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
                                             )
                                             if (isActive) {

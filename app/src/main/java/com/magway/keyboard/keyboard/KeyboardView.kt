@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -84,11 +85,13 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,7 +140,11 @@ import com.magway.keyboard.theme.ThemeDecorationsOverlay
 import com.magway.keyboard.theme.ThemeFontWeight
 import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
-import com.magway.keyboard.ui.theme.NotoMyanmarFontFamily
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import com.magway.keyboard.engine.TranslatorService
+import com.magway.keyboard.ui.theme.LocalKeyboardFontFamily
+import com.magway.keyboard.ui.theme.resolveKeyboardFontFamily
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -183,9 +190,20 @@ fun MagwayKeyboardView(
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit,
     onSetOneHandedMode: (String) -> Unit = {},
+    onTranslateSourceChange: (String) -> Unit = {},
+    onTranslateTargetChange: (String) -> Unit = {},
+    onSwapTranslateLanguages: () -> Unit = {},
+    onTranslateInputChange: (String) -> Unit = {},
+    onPullTextForTranslate: () -> Unit = {},
+    onRunTranslate: () -> Unit = {},
+    onInsertTranslatedText: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     applySystemNavPadding: Boolean = true
 ) {
+    val activeFontFamily = remember(settings.keyboardFontStyle, settings.customFontPath) {
+        resolveKeyboardFontFamily(settings.keyboardFontStyle, settings.customFontPath)
+    }
+    CompositionLocalProvider(LocalKeyboardFontFamily provides activeFontFamily) {
     val accent = Color(theme.accentColor)
     val keyText = Color(theme.keyTextColor)
 
@@ -255,7 +273,7 @@ fun MagwayKeyboardView(
                         useMyanmarDigits = uiState.useMyanmarDigits,
                         showLanguageSwitch = showLangSwitch,
                         japaneseKatakana = settings.japaneseKatakana,
-                        activeLanguageLabel = uiState.activeLanguage.nativeName,
+                        activeLanguageLabel = "${uiState.activeLanguage.flag} ${uiState.activeLanguage.nativeName}",
                         numberRowEnabled = settings.numberRowEnabled
                     )
                 }
@@ -327,7 +345,7 @@ fun MagwayKeyboardView(
                                         text = if (uiState.useMyanmarDigits) "မြန်မာဂဏန်း (၁၂၃)" else "Digits (123)",
                                         color = keyText.copy(alpha = 0.72f),
                                         fontSize = 11.sp,
-                                        fontFamily = NotoMyanmarFontFamily
+                                        fontFamily = LocalKeyboardFontFamily.current
                                     )
                                     Box(
                                         modifier = Modifier
@@ -341,7 +359,7 @@ fun MagwayKeyboardView(
                                             color = accent,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            fontFamily = NotoMyanmarFontFamily
+                                            fontFamily = LocalKeyboardFontFamily.current
                                         )
                                     }
                                 }
@@ -497,8 +515,15 @@ fun MagwayKeyboardView(
                 ActivePanel.TRANSLATE -> {
                     TranslatePanel(
                         theme = theme,
+                        uiState = uiState,
                         heightDp = bodyHeight,
-                        onInsertPhrase = onEmojiClick,
+                        onSourceChange = onTranslateSourceChange,
+                        onTargetChange = onTranslateTargetChange,
+                        onSwapLanguages = onSwapTranslateLanguages,
+                        onInputChange = onTranslateInputChange,
+                        onPullFromEditor = onPullTextForTranslate,
+                        onTranslate = onRunTranslate,
+                        onInsertText = onInsertTranslatedText,
                         onClose = { onTogglePanel(ActivePanel.KEYS) }
                     )
                 }
@@ -517,6 +542,7 @@ fun MagwayKeyboardView(
                 }
             }
         }
+    }
     }
 }
 
@@ -574,7 +600,7 @@ private fun KeyboardTopBar(
                             text = word,
                             color = textColor,
                             fontSize = 14.sp,
-                            fontFamily = NotoMyanmarFontFamily,
+                            fontFamily = LocalKeyboardFontFamily.current,
                             fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1
                         )
@@ -1053,7 +1079,7 @@ private fun KeyboardKeyButton(
                         text = KeyboardLayout.formatKeyDisplayLabel(key.label),
                         color = Color(theme.keyTextColor),
                         fontSize = (theme.fontSizeSp + 6f).sp,
-                        fontFamily = NotoMyanmarFontFamily,
+                        fontFamily = LocalKeyboardFontFamily.current,
                         fontWeight = resolvedFontWeight
                     )
                 }
@@ -1092,7 +1118,7 @@ private fun KeyboardKeyButton(
                                 text = alt,
                                 color = Color(theme.keyTextColor),
                                 fontSize = theme.fontSizeSp.sp,
-                                fontFamily = NotoMyanmarFontFamily
+                                fontFamily = LocalKeyboardFontFamily.current
                             )
                         }
                     }
@@ -1107,7 +1133,7 @@ private fun KeyboardKeyButton(
                 color = secTextColor.copy(alpha = if (settings.highContrastMode) 0.85f else 0.58f),
                 fontSize = settings.secondaryLabelSizeSp.coerceAtMost(9.5f).sp,
                 lineHeight = 10.sp,
-                fontFamily = NotoMyanmarFontFamily,
+                fontFamily = LocalKeyboardFontFamily.current,
                 maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1148,16 +1174,17 @@ private fun KeyboardKeyButton(
                         color = textColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFamily = NotoMyanmarFontFamily,
+                        fontFamily = LocalKeyboardFontFamily.current,
                         maxLines = 1
                     )
                 }
             }
             KeyType.SPACE -> Text(
                 text = if (settings.showLanguageOnSpacebar) key.label else "",
-                color = textColor.copy(alpha = 0.78f),
+                color = textColor.copy(alpha = 0.90f),
                 fontSize = 12.sp,
-                fontFamily = NotoMyanmarFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = LocalKeyboardFontFamily.current,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1166,7 +1193,7 @@ private fun KeyboardKeyButton(
                 color = textColor,
                 fontSize = if (key.label.length > 4) 11.sp else 13.sp,
                 fontWeight = FontWeight.Medium,
-                fontFamily = NotoMyanmarFontFamily,
+                fontFamily = LocalKeyboardFontFamily.current,
                 maxLines = 1
             )
             else -> {
@@ -1183,7 +1210,7 @@ private fun KeyboardKeyButton(
                     color = textColor,
                     fontSize = resolvedFontSize.sp,
                     lineHeight = (resolvedFontSize + 7f).sp,
-                    fontFamily = NotoMyanmarFontFamily,
+                    fontFamily = LocalKeyboardFontFamily.current,
                     fontWeight = resolvedFontWeight,
                     textEffect = if (settings.performanceMode) com.magway.keyboard.theme.TextEffectConfig() else theme.textEffect,
                     textAlign = TextAlign.Center,
@@ -1253,7 +1280,7 @@ private fun VoiceTypingPanel(
                     color = textColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    fontFamily = NotoMyanmarFontFamily
+                    fontFamily = LocalKeyboardFontFamily.current
                 )
             }
             Box(
@@ -1297,7 +1324,7 @@ private fun VoiceTypingPanel(
                         color = if (active) accent else textColor,
                         fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        fontFamily = NotoMyanmarFontFamily
+                        fontFamily = LocalKeyboardFontFamily.current
                     )
                 }
             }
@@ -1313,7 +1340,7 @@ private fun VoiceTypingPanel(
             text = statusHint,
             color = textColor.copy(alpha = 0.68f),
             fontSize = 10.5.sp,
-            fontFamily = NotoMyanmarFontFamily,
+            fontFamily = LocalKeyboardFontFamily.current,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1338,7 +1365,7 @@ private fun VoiceTypingPanel(
                             text = "အသံဖြင့် စာရိုက်ရန် မိုက်ခရိုဖုန်း ခွင့်ပြုချက် လိုအပ်ပါသည်",
                             color = textColor,
                             fontSize = 12.sp,
-                            fontFamily = NotoMyanmarFontFamily,
+                            fontFamily = LocalKeyboardFontFamily.current,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1354,7 +1381,7 @@ private fun VoiceTypingPanel(
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = NotoMyanmarFontFamily
+                                fontFamily = LocalKeyboardFontFamily.current
                             )
                         }
                     }
@@ -1376,7 +1403,7 @@ private fun VoiceTypingPanel(
                             text = voiceState.reason,
                             color = textColor.copy(alpha = 0.85f),
                             fontSize = 12.sp,
-                            fontFamily = NotoMyanmarFontFamily,
+                            fontFamily = LocalKeyboardFontFamily.current,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -1392,7 +1419,7 @@ private fun VoiceTypingPanel(
                                 color = accent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = NotoMyanmarFontFamily
+                                fontFamily = LocalKeyboardFontFamily.current
                             )
                             LinearProgressIndicator(
                                 progress = { voiceState.rmsDb.coerceIn(0.08f, 1f) },
@@ -1408,7 +1435,7 @@ private fun VoiceTypingPanel(
                                     text = voiceState.partialText,
                                     color = textColor,
                                     fontSize = 13.sp,
-                                    fontFamily = NotoMyanmarFontFamily,
+                                    fontFamily = LocalKeyboardFontFamily.current,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1427,7 +1454,7 @@ private fun VoiceTypingPanel(
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(text = "ပယ်ဖျက်", color = textColor, fontSize = 12.sp, fontFamily = NotoMyanmarFontFamily)
+                                Text(text = "ပယ်ဖျက်", color = textColor, fontSize = 12.sp, fontFamily = LocalKeyboardFontFamily.current)
                             }
                             Row(
                                 modifier = Modifier
@@ -1441,7 +1468,7 @@ private fun VoiceTypingPanel(
                             ) {
                                 Icon(Icons.Rounded.Stop, contentDescription = "Stop", tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(text = "ရပ်မည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = NotoMyanmarFontFamily)
+                                Text(text = "ရပ်မည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = LocalKeyboardFontFamily.current)
                             }
                         }
                     }
@@ -1456,7 +1483,7 @@ private fun VoiceTypingPanel(
                             text = "အသံကို စာသားအဖြစ် ပြောင်းလဲနေပါသည်...",
                             color = accent,
                             fontSize = 12.sp,
-                            fontFamily = NotoMyanmarFontFamily
+                            fontFamily = LocalKeyboardFontFamily.current
                         )
                         if (voiceState.partialText.isNotBlank()) {
                             Spacer(modifier = Modifier.height(6.dp))
@@ -1464,7 +1491,7 @@ private fun VoiceTypingPanel(
                                 text = voiceState.partialText,
                                 color = textColor,
                                 fontSize = 13.sp,
-                                fontFamily = NotoMyanmarFontFamily,
+                                fontFamily = LocalKeyboardFontFamily.current,
                                 maxLines = 2
                             )
                         }
@@ -1479,7 +1506,7 @@ private fun VoiceTypingPanel(
                             text = draftText,
                             color = textColor,
                             fontSize = 14.sp,
-                            fontFamily = NotoMyanmarFontFamily,
+                            fontFamily = LocalKeyboardFontFamily.current,
                             modifier = Modifier
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState())
@@ -1501,7 +1528,7 @@ private fun VoiceTypingPanel(
                                         text = if (punct == " ") "Space" else punct,
                                         color = textColor,
                                         fontSize = 12.sp,
-                                        fontFamily = NotoMyanmarFontFamily
+                                        fontFamily = LocalKeyboardFontFamily.current
                                     )
                                 }
                             }
@@ -1525,7 +1552,7 @@ private fun VoiceTypingPanel(
                             ) {
                                 Icon(Icons.Rounded.Check, contentDescription = "Insert", tint = Color.White, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(text = "ထည့်သွင်းမည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = NotoMyanmarFontFamily)
+                                Text(text = "ထည့်သွင်းမည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = LocalKeyboardFontFamily.current)
                             }
                         }
                     }
@@ -1540,7 +1567,7 @@ private fun VoiceTypingPanel(
                             text = voiceState.message,
                             color = textColor.copy(alpha = 0.88f),
                             fontSize = 12.sp,
-                            fontFamily = NotoMyanmarFontFamily,
+                            fontFamily = LocalKeyboardFontFamily.current,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1552,7 +1579,7 @@ private fun VoiceTypingPanel(
                                     .clickable(onClick = onStartVoice)
                                     .padding(horizontal = 14.dp, vertical = 7.dp)
                             ) {
-                                Text(text = "ထပ်မံပြောမည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = NotoMyanmarFontFamily)
+                                Text(text = "ထပ်မံပြောမည်", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = LocalKeyboardFontFamily.current)
                             }
                         }
                     }
@@ -1578,7 +1605,7 @@ private fun VoiceTypingPanel(
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = NotoMyanmarFontFamily
+                                fontFamily = LocalKeyboardFontFamily.current
                             )
                         }
                     }
@@ -1621,7 +1648,7 @@ private fun LanguagePickerPanel(
                 color = textColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = NotoMyanmarFontFamily
+                fontFamily = LocalKeyboardFontFamily.current
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -1675,17 +1702,33 @@ private fun LanguagePickerPanel(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isSelected) accent.copy(alpha = 0.22f)
+                                else textColor.copy(alpha = 0.08f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lang.flag,
+                            fontSize = 18.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = lang.nativeName,
                             color = textColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = NotoMyanmarFontFamily
+                            fontFamily = LocalKeyboardFontFamily.current
                         )
                         Text(
                             text = lang.scriptLabel,
-                            color = textColor.copy(alpha = 0.68f),
+                            color = textColor.copy(alpha = 0.72f),
                             fontSize = 11.sp
                         )
                     }
@@ -1815,7 +1858,7 @@ private fun EmojiPickerPanel(
                                 text = cat.label,
                                 color = if (active) accent else textColor.copy(alpha = 0.8f),
                                 fontSize = 11.sp,
-                                fontFamily = NotoMyanmarFontFamily,
+                                fontFamily = LocalKeyboardFontFamily.current,
                                 maxLines = 1
                             )
                         }
@@ -1920,7 +1963,7 @@ private fun ClipboardPanel(
                 color = textColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = NotoMyanmarFontFamily
+                fontFamily = LocalKeyboardFontFamily.current
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (entries.isNotEmpty() && !isSensitiveField && isClipboardEnabled) {
@@ -1934,7 +1977,7 @@ private fun ClipboardPanel(
                             text = "အားလုံးဖျက်",
                             color = accent,
                             fontSize = 12.sp,
-                            fontFamily = NotoMyanmarFontFamily
+                            fontFamily = LocalKeyboardFontFamily.current
                         )
                     }
                 }
@@ -1962,7 +2005,7 @@ private fun ClipboardPanel(
                         text = "လုံခြုံရေးအတွက် Password နှင့် Payment အကွက်များတွင်\nClipboard History ကို ပိတ်ထားပါသည်။",
                         color = textColor.copy(alpha = 0.8f),
                         fontSize = 13.sp,
-                        fontFamily = NotoMyanmarFontFamily,
+                        fontFamily = LocalKeyboardFontFamily.current,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -1977,7 +2020,7 @@ private fun ClipboardPanel(
                         text = "Clipboard History ကို ပိတ်ထားပါသည်",
                         color = textColor.copy(alpha = 0.85f),
                         fontSize = 13.sp,
-                        fontFamily = NotoMyanmarFontFamily
+                        fontFamily = LocalKeyboardFontFamily.current
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Box(
@@ -1992,7 +2035,7 @@ private fun ClipboardPanel(
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            fontFamily = NotoMyanmarFontFamily
+                            fontFamily = LocalKeyboardFontFamily.current
                         )
                     }
                 }
@@ -2003,7 +2046,7 @@ private fun ClipboardPanel(
                         text = "သိမ်းဆည်းထားသော Clipboard စာသား မရှိသေးပါ",
                         color = textColor.copy(alpha = 0.65f),
                         fontSize = 13.sp,
-                        fontFamily = NotoMyanmarFontFamily
+                        fontFamily = LocalKeyboardFontFamily.current
                     )
                 }
             }
@@ -2028,7 +2071,7 @@ private fun ClipboardPanel(
                                 text = item.content,
                                 color = textColor,
                                 fontSize = 13.sp,
-                                fontFamily = NotoMyanmarFontFamily,
+                                fontFamily = LocalKeyboardFontFamily.current,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -2107,7 +2150,7 @@ private fun CursorToolsPanel(
                 color = textColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = NotoMyanmarFontFamily
+                fontFamily = LocalKeyboardFontFamily.current
             )
             Box(
                 modifier = Modifier
@@ -2120,7 +2163,7 @@ private fun CursorToolsPanel(
                     text = "ကီးဘုတ်သို့",
                     color = accent,
                     fontSize = 12.sp,
-                    fontFamily = NotoMyanmarFontFamily
+                    fontFamily = LocalKeyboardFontFamily.current
                 )
             }
         }
@@ -2240,7 +2283,7 @@ private fun ToolActionTile(
             text = label,
             color = textColor,
             fontSize = 10.5.sp,
-            fontFamily = NotoMyanmarFontFamily,
+            fontFamily = LocalKeyboardFontFamily.current,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -2426,7 +2469,7 @@ private fun GifStickerPanel(
                                 text = sticker,
                                 color = textColor,
                                 fontSize = 13.sp,
-                                fontFamily = NotoMyanmarFontFamily,
+                                fontFamily = LocalKeyboardFontFamily.current,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -2441,47 +2484,114 @@ private fun GifStickerPanel(
 @Composable
 private fun TranslatePanel(
     theme: KeyboardTheme,
+    uiState: KeyboardUiState,
     heightDp: androidx.compose.ui.unit.Dp,
-    onInsertPhrase: (String) -> Unit,
+    onSourceChange: (String) -> Unit,
+    onTargetChange: (String) -> Unit,
+    onSwapLanguages: () -> Unit,
+    onInputChange: (String) -> Unit,
+    onPullFromEditor: () -> Unit,
+    onTranslate: () -> Unit,
+    onInsertText: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val textColor = Color(theme.keyTextColor)
     val accent = Color(theme.accentColor)
-    val cardBg = Color(theme.keyColor).copy(alpha = theme.keyOpacity)
-    val phrases = remember {
-        listOf(
-            "Hello" to "မင်္ဂလာပါ",
-            "Thank you" to "ကျေးဇူးတင်ပါတယ်",
-            "How are you?" to "နေကောင်းလား",
-            "Sorry" to "တောင်းပန်ပါတယ်",
-            "See you soon" to "မကြာခင်တွေ့မယ်နော်",
-            "Okay, got it" to "ဟုတ်ကဲ့ နားလည်ပါပြီ",
-            "Good morning" to "မင်္ဂလာနံနက်ခင်းပါ",
-            "Good night" to "အိပ်မက်လှလှမက်ပါစေ"
-        )
-    }
+    val cardBg = Color(theme.keyColor).copy(alpha = theme.keyOpacity.coerceIn(0.65f, 1f))
+    val fontFamily = LocalKeyboardFontFamily.current
+    val srcLang = remember(uiState.translateSourceLang) { TranslatorService.findLanguage(uiState.translateSourceLang) }
+    val dstLang = remember(uiState.translateTargetLang) { TranslatorService.findLanguage(uiState.translateTargetLang) }
+    val phrases = remember { TranslatorService.offlinePhrases.take(8) }
+
+    var pickingSide by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(heightDp)
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        // Header: Source Flag <-> Swap <-> Target Flag | Close
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(Icons.Rounded.Translate, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Offline Quick Phrases (MY ↔ EN)",
-                color = textColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onClose) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (pickingSide == "src") accent.copy(alpha = 0.22f) else cardBg)
+                    .border(
+                        width = if (pickingSide == "src") 1.2.dp else 0.8.dp,
+                        color = if (pickingSide == "src") accent else textColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable { pickingSide = if (pickingSide == "src") null else "src" }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(text = srcLang.flag, fontSize = 15.sp)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = srcLang.label,
+                    color = textColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onSwapLanguages,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = "Swap languages",
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (pickingSide == "dst") accent.copy(alpha = 0.22f) else cardBg)
+                    .border(
+                        width = if (pickingSide == "dst") 1.2.dp else 0.8.dp,
+                        color = if (pickingSide == "dst") accent else textColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable { pickingSide = if (pickingSide == "dst") null else "dst" }
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(text = dstLang.flag, fontSize = 15.sp)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = dstLang.label,
+                    color = textColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Keyboard,
                     contentDescription = "Back to Keyboard",
@@ -2490,42 +2600,248 @@ private fun TranslatePanel(
                 )
             }
         }
-        Text(
-            text = "Live cloud translation is disabled offline so typed text never leaves your device.",
-            color = textColor.copy(alpha = 0.7f),
-            fontSize = 11.sp
-        )
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(phrases) { (en, my) ->
-                Column(
+
+        if (pickingSide != null) {
+            val langList = if (pickingSide == "src") {
+                TranslatorService.supportedLanguages
+            } else {
+                TranslatorService.targetLanguages
+            }
+            val selectedCode = if (pickingSide == "src") uiState.translateSourceLang else uiState.translateTargetLang
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(langList) { item ->
+                    val isSelected = item.code == selectedCode
+                    Row(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) accent else cardBg)
+                            .border(0.8.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                if (pickingSide == "src") onSourceChange(item.code)
+                                else onTargetChange(item.code)
+                                pickingSide = null
+                            }
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(text = item.flag, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = item.shortCode,
+                            color = if (isSelected) Color.White else textColor,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        } else {
+            // Input row: editable box + Pull text button + Translate action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
                     modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(cardBg)
-                        .border(0.8.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                        .clickable { onInsertPhrase(my) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .border(0.9.dp, textColor.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(
-                        text = my,
-                        color = textColor,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = NotoMyanmarFontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    if (uiState.translateInput.isEmpty()) {
+                        Text(
+                            text = "ဘာသာပြန်ရန် စာသားရိုက်ထည့်ပါ...",
+                            color = textColor.copy(alpha = 0.48f),
+                            fontSize = 12.sp,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = uiState.translateInput,
+                        onValueChange = onInputChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = textColor,
+                            fontSize = 13.sp,
+                            fontFamily = fontFamily
+                        ),
+                        cursorBrush = SolidColor(accent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("translate_input_field")
                     )
-                    Text(
-                        text = en,
-                        color = textColor.copy(alpha = 0.65f),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                }
+
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardBg)
+                        .border(0.9.dp, textColor.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                        .clickable { onPullFromEditor() }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentPaste,
+                        contentDescription = "Pull typed text",
+                        tint = textColor,
+                        modifier = Modifier.size(18.dp)
                     )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent)
+                        .clickable(enabled = !uiState.translateLoading) { onTranslate() }
+                        .padding(horizontal = 14.dp)
+                        .testTag("translate_run_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (uiState.translateLoading) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "ပြန်မည်",
+                            color = Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = fontFamily
+                        )
+                    }
+                }
+            }
+
+            when {
+                uiState.translateError != null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFD97706).copy(alpha = 0.15f))
+                            .border(0.8.dp, Color(0xFFD97706).copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = uiState.translateError,
+                            color = textColor,
+                            fontSize = 11.5.sp,
+                            fontFamily = fontFamily
+                        )
+                    }
+                }
+                uiState.translateOutput.isNotEmpty() -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.14f))
+                            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = uiState.translateOutput,
+                                color = textColor,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = fontFamily,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (uiState.translateIsOfflineFallback) {
+                                Text(
+                                    text = "Offline Phrase Match",
+                                    color = textColor.copy(alpha = 0.65f),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(accent)
+                                .clickable { onInsertText(uiState.translateOutput) }
+                                .padding(horizontal = 12.dp)
+                                .testTag("translate_insert_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "ထည့်မည်",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = fontFamily
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "အသုံးများသော စကားစုများ (Quick Phrases)",
+                color = textColor.copy(alpha = 0.68f),
+                fontSize = 10.5.sp,
+                fontFamily = fontFamily
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                items(phrases) { (en, my) ->
+                    val displayPrimary = if (uiState.translateTargetLang == "my") my else en
+                    val displaySecondary = if (uiState.translateTargetLang == "my") en else my
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cardBg)
+                            .border(0.7.dp, textColor.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                            .clickable { onInsertText(displayPrimary) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = displayPrimary,
+                            color = textColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = displaySecondary,
+                            color = textColor.copy(alpha = 0.62f),
+                            fontSize = 10.sp,
+                            fontFamily = fontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -2565,7 +2881,7 @@ private fun MoreToolsPanel(
                 color = textColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = NotoMyanmarFontFamily,
+                fontFamily = LocalKeyboardFontFamily.current,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onClose) {
