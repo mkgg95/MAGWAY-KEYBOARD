@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.magwaykeyboard"
+  namespace = "com.magway.keyboard"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.magwaykeyboard"
+    applicationId = "com.magway.keyboard"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

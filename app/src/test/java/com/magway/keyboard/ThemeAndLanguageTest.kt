@@ -1,0 +1,249 @@
+package com.magway.keyboard
+
+import com.magway.keyboard.engine.BackspaceHandler
+import com.magway.keyboard.engine.VoiceTypingManager
+import com.magway.keyboard.keyboard.EmojiCategory
+import com.magway.keyboard.keyboard.EmojiData
+import com.magway.keyboard.keyboard.KeyType
+import com.magway.keyboard.keyboard.KeyboardLanguage
+import com.magway.keyboard.keyboard.KeyboardLayout
+import com.magway.keyboard.keyboard.KeyboardMode
+import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.theme.ThemeCategory
+import com.magway.keyboard.theme.ThemePresets
+import com.magway.keyboard.ui.appStringsFor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThemeAndLanguageTest {
+
+    @Test
+    fun themeStoreHasAtLeast34UniqueThemesAcrossAllCategoriesAndStyles() {
+        assertTrue("Expected at least 34 built-in themes", ThemePresets.all.size >= 34)
+        assertEquals(ThemePresets.all.size, ThemePresets.all.map { it.id }.distinct().size)
+
+        ThemeCategory.designCategories.forEach { category ->
+            val count = ThemePresets.all.count { it.category == category }
+            assertTrue("Category ${category.name} should have at least 2 built-in themes", count >= 2)
+        }
+
+        // Verify all 20 explicitly requested Theme Store presets exist with distinct visuals
+        val required20ThemeNames = listOf(
+            "Neon Blue",
+            "Pink Dream",
+            "Purple Galaxy",
+            "Black Carbon",
+            "Ocean Blue",
+            "Green Forest",
+            "Sunset Orange",
+            "Minimal White",
+            "Glass Crystal",
+            "Lavender Pastel",
+            "Rose Gold",
+            "Dark AMOLED",
+            "3D Liquid Glass",
+            "Soft Mint",
+            "Cherry Blossom",
+            "Midnight Purple",
+            "Rainbow Gradient",
+            "Transparent Glass",
+            "Cute Pastel",
+            "Classic Gray"
+        )
+        val presentByName = ThemePresets.all.associateBy { it.name }
+        required20ThemeNames.forEach { expectedName ->
+            assertTrue("Missing required theme: $expectedName", presentByName.containsKey(expectedName))
+        }
+        val visualSignatures = required20ThemeNames.map { name ->
+            val t = presentByName.getValue(name)
+            "${t.backgroundColor}_${t.keyColor}_${t.accentColor}_${t.backdropStyle}"
+        }.distinct()
+        assertEquals(
+            "Each of the 20 themes must have a distinct visual appearance",
+            required20ThemeNames.size,
+            visualSignatures.size
+        )
+
+        // Verify key store sections return themes
+        val requiredNonEmptyTabs = listOf(
+            ThemeCategory.ALL,
+            ThemeCategory.FEATURED,
+            ThemeCategory.POPULAR,
+            ThemeCategory.NEW,
+            ThemeCategory.FREE,
+            ThemeCategory.PREMIUM,
+            ThemeCategory.TACTILE_3D,
+            ThemeCategory.GLASS_CRYSTAL,
+            ThemeCategory.CUTE_PLAYFUL,
+            ThemeCategory.ANIME,
+            ThemeCategory.NATURE_CALM,
+            ThemeCategory.MINIMAL_CLEAN,
+            ThemeCategory.PREMIUM_DARK,
+            ThemeCategory.GRADIENT,
+            ThemeCategory.GAMING_RGB,
+            ThemeCategory.NEON_CYBER,
+            ThemeCategory.SOFT_PASTEL,
+            ThemeCategory.MYANMAR_TRADITIONAL
+        )
+        assertTrue(
+            "ThemeCategory.storeFilterTabs must include NEON_CYBER",
+            ThemeCategory.storeFilterTabs.contains(ThemeCategory.NEON_CYBER)
+        )
+        assertTrue(
+            "ThemeCategory.storeFilterTabs must include SOFT_PASTEL",
+            ThemeCategory.storeFilterTabs.contains(ThemeCategory.SOFT_PASTEL)
+        )
+        requiredNonEmptyTabs.forEach { tab ->
+            val matches = ThemePresets.all.count {
+                ThemePresets.matchesStoreTab(it, tab, emptyList(), emptyList())
+            }
+            assertTrue("Store tab ${tab.name} must contain at least 1 theme", matches >= 1)
+        }
+
+        // Verify exact 5-row Gboard Myanmar Unicode layout (matches user screenshots)
+        val mmUnshiftedRows = KeyboardLayout.rowsFor(mode = KeyboardMode.MYANMAR, shifted = false)
+        assertEquals("Myanmar unshifted layout must have 5 rows", 5, mmUnshiftedRows.size)
+        val mmFlat = mmUnshiftedRows.flatten()
+        listOf(
+            "ဈ", "ဝ", "ဋ", "ုံ", "ော", "ဪ", "ရ", "ဂ", "ဟ", "၏",
+            "ဆ", "တ", "န", "မ", "အ", "ပ", "က", "င", "သ", "စ",
+            "ေ", "ျ", "ိ", "်", "ါ", "့", "ြ", "ု", "ူ", "း",
+            "ဖ", "ထ", "ခ", "လ", "ဘ", "ည", "ာ", "ယ",
+            "၊", "။"
+        ).forEach { ch ->
+            assertTrue("Myanmar unshifted layout must contain $ch", mmFlat.any { it.label == ch })
+        }
+        assertTrue(mmFlat.any { it.type == KeyType.MODE_SWITCH && it.label == "?၁၂၃" })
+        assertTrue(mmFlat.any { it.type == KeyType.SHIFT })
+        assertTrue(mmFlat.any { it.type == KeyType.BACKSPACE })
+        assertTrue(mmFlat.any { it.type == KeyType.LANGUAGE_SWITCH })
+        assertTrue(mmFlat.any { it.type == KeyType.SPACE && it.label == "မြန်မာ" })
+        assertTrue(mmFlat.any { it.type == KeyType.ENTER })
+
+        val mmShiftedRows = KeyboardLayout.rowsFor(mode = KeyboardMode.MYANMAR, shifted = true)
+        assertEquals("Myanmar shifted layout must have 5 rows", 5, mmShiftedRows.size)
+        val mmShiftedFlat = mmShiftedRows.flatten()
+        listOf(
+            "၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉", "၀",
+            "ဍ", "ဏ္ဍ", "ဣ", "၎င်း", "ဤ", "၌", "ဥ", "၍", "ဿ", "ဏ",
+            "ဗ", "ှ", "ီ", "္", "ွ", "ံ", "ဲ", "ဒ", "ဓ", "ဋ္ဌ",
+            "ဇ", "ဌ", "ဃ", "ဠ", "ဉ", "ဦ", "ဧ"
+        ).forEach { ch ->
+            assertTrue("Myanmar shifted layout must contain $ch", mmShiftedFlat.any { it.label == ch })
+        }
+
+        // Verify dotted-circle visual formatter keeps raw output clean
+        assertTrue(KeyboardLayout.formatKeyDisplayLabel("ျ").startsWith("\u25CC"))
+        assertTrue(KeyboardLayout.formatKeyDisplayLabel("ေ").contains("\u25CC"))
+        assertEquals("က", KeyboardLayout.formatKeyDisplayLabel("က"))
+
+        // Verify key long-press alternates & Myanmar symbols return key
+        val yaPinKey = mmFlat.first { it.label == "ျ" }
+        assertTrue(yaPinKey.longPressOptions.contains("ျွ"))
+        val asatKey = mmFlat.first { it.label == "်" }
+        assertTrue(asatKey.longPressOptions.contains("္"))
+        val mmSymbolsFlat = KeyboardLayout.rowsFor(
+            mode = KeyboardMode.SYMBOLS_1,
+            shifted = false,
+            useMyanmarDigits = true,
+            activeLanguageLabel = "မြန်မာ"
+        ).flatten()
+        assertTrue(mmSymbolsFlat.any { it.type == KeyType.MODE_SWITCH && it.label == "ကခ" })
+
+        // Verify English QWERTY layout contains all required keys
+        val qwertyRows = KeyboardLayout.rowsFor(mode = KeyboardMode.ENGLISH, shifted = true)
+        val qwertyFlat = qwertyRows.flatten()
+        listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Z", "X", "C", "V", "B", "N", "M").forEach { ch ->
+            assertTrue("English QWERTY must contain $ch", qwertyFlat.any { it.label == ch })
+        }
+        assertTrue(qwertyFlat.any { it.type == KeyType.SHIFT })
+        assertTrue(qwertyFlat.any { it.type == KeyType.BACKSPACE })
+        assertTrue(qwertyFlat.any { it.type == KeyType.MODE_SWITCH })
+        assertTrue(qwertyFlat.any { it.type == KeyType.LANGUAGE_SWITCH })
+        assertTrue(qwertyFlat.any { it.type == KeyType.SPACE })
+        assertTrue(qwertyFlat.any { it.type == KeyType.ENTER })
+
+        // Fallback works cleanly
+        val fallback = ThemePresets.findById("non_existent_theme_id")
+        assertEquals(ThemePresets.all.first().id, fallback.id)
+    }
+
+    @Test
+    fun all17LanguagesAndSymbolLayoutsHaveValidRowsWithSpaceAndEnter() {
+        assertEquals(17, KeyboardLanguage.entries.size)
+        assertEquals(17, KeyboardLanguage.entries.map { it.code }.distinct().size)
+
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.MYANMAR })
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.ENGLISH })
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.FRENCH })
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.SPANISH })
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.GERMAN })
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.PORTUGUESE })
+        assertTrue(KeyboardLanguage.entries.any { it == KeyboardLanguage.RUSSIAN })
+
+        KeyboardMode.entries.forEach { mode ->
+            listOf(false, true).forEach { shifted ->
+                listOf(false, true).forEach { numberRow ->
+                    val rows = KeyboardLayout.rowsFor(
+                        mode = mode,
+                        shifted = shifted,
+                        numberRowEnabled = numberRow
+                    )
+                    assertTrue("Mode $mode shifted=$shifted num=$numberRow must not be empty", rows.size >= 4)
+                    val flat = rows.flatten()
+                    assertTrue("Mode $mode must contain SPACE key", flat.any { it.type == KeyType.SPACE })
+                    assertTrue("Mode $mode must contain ENTER key", flat.any { it.type == KeyType.ENTER })
+                    assertTrue("Mode $mode must contain BACKSPACE key", flat.any { it.type == KeyType.BACKSPACE })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun voiceTypingLanguagesAndDefaultSettingsAreValid() {
+        val languages = VoiceTypingManager.supportedVoiceLanguages
+        assertTrue(languages.any { it.tag == "my-MM" })
+        assertTrue(languages.any { it.tag == "en-US" })
+        val defaults = KeyboardSettings()
+        assertEquals("my", defaults.appUiLanguage)
+        assertEquals("my-MM", defaults.voiceLanguageCode)
+        assertTrue(defaults.toolbarItems.contains("VOICE"))
+        assertFalse(appStringsFor("my").isEnglish)
+        assertTrue(appStringsFor("en").isEnglish)
+    }
+
+    @Test
+    fun backspaceHandlerDeletesEmojiGraphemeClustersAndViramaStacks() {
+        val stacked = "မန္တ"
+        assertEquals(2, BackspaceHandler.computeDeleteLength(stacked))
+
+        val flag = "\uD83C\uDDF2\uD83C\uDDF2" // 🇲🇲 Myanmar flag
+        assertEquals(flag.length, BackspaceHandler.computeDeleteLength("abc$flag"))
+
+        val zwjFamily = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67" // 👨‍👩‍👧
+        assertEquals(zwjFamily.length, BackspaceHandler.computeDeleteLength("Hi $zwjFamily"))
+    }
+
+    @Test
+    fun emojiCategoriesToolbarItemsAndShanShiftedAreCompleteAndUnique() {
+        // 10 standard Emoji categories + Favorites = 11 entries
+        assertEquals(11, EmojiCategory.entries.size)
+        EmojiCategory.entries.forEach { cat ->
+            val items = EmojiData.forCategory(cat, emptyList(), emptyList(), "")
+            assertTrue("Emoji category ${cat.name} must not be empty", items.isNotEmpty())
+        }
+        assertTrue(EmojiData.search("myanmar").contains("🇲🇲"))
+        assertTrue(EmojiData.search("ကျေးဇူး").any { it.contains("🙏") })
+
+        // All 10 requested toolbar actions are registered
+        listOf("EMOJI", "GIF", "STICKER", "CLIPBOARD", "LANGUAGES", "THEMES", "VOICE", "TRANSLATE", "SETTINGS", "MORE").forEach { id ->
+            assertTrue("ALL_TOOLBAR_ITEMS must contain $id", KeyboardSettings.ALL_TOOLBAR_ITEMS.contains(id))
+        }
+
+        // Shan shifted row 2 has no duplicate keys
+        val shanShiftedRow2 = KeyboardLayout.rowsFor(KeyboardMode.SHAN, shifted = true)[1]
+        assertEquals(shanShiftedRow2.size, shanShiftedRow2.map { it.label }.distinct().size)
+    }
+}

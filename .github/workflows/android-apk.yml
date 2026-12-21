@@ -10,40 +10,44 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: 1. Checkout repository
         uses: actions/checkout@v4
 
       # Robolectric SDK 36 requires Java 21.
-      - name: Set up JDK 21
+      - name: 2. Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
 
-      - name: Set up Android SDK
+      - name: 3. Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
-      - name: Grant execute permission for gradlew
+      - name: 4. Configure Gradle wrapper permissions
         run: chmod +x gradlew
 
-      - name: Run unit tests
+      - name: 5. Restore Gradle dependencies
+        run: ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath >/dev/null
+
+      - name: 6. Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      - name: Build Debug APK
+      - name: 7. Build Debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Verify Debug APK metadata & signature
+      - name: Verify Debug APK exists, package name & signature
         run: |
           AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
           APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
           DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$DEBUG_APK"
           "$APKSIGNER" verify --verbose --print-certs "$DEBUG_APK"
           BADGING=$("$AAPT2" dump badging "$DEBUG_APK" | head -n 5)
           echo "$BADGING"
-          echo "$BADGING" | grep -q "package: name='com.magwaykeyboard'"
+          echo "$BADGING" | grep -q "package: name='com.magway.keyboard'"
           echo "$BADGING" | grep -q "versionCode='1'"
           echo "$BADGING" | grep -q "versionName='1.0.0'"
 
@@ -79,7 +83,7 @@ jobs:
           fi
           echo "has_signing=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build Signed Release APK
+      - name: 8. Build Signed Release APK
         if: steps.signing_check.outputs.has_signing == 'true'
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
@@ -87,23 +91,24 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Stage and verify single Signed Release APK (MAGWAY-KEYBOARD.apk)
+      - name: 9-11. Verify Release APK exists, package name & signature
         if: steps.signing_check.outputs.has_signing == 'true'
         run: |
           AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
           APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/MAGWAY-KEYBOARD.apk
+          test -f dist/MAGWAY-KEYBOARD.apk
           test "$(find dist -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
           "$APKSIGNER" verify --verbose --print-certs dist/MAGWAY-KEYBOARD.apk
           BADGING=$("$AAPT2" dump badging dist/MAGWAY-KEYBOARD.apk | head -n 5)
           echo "$BADGING"
-          echo "$BADGING" | grep -q "package: name='com.magwaykeyboard'"
+          echo "$BADGING" | grep -q "package: name='com.magway.keyboard'"
           echo "$BADGING" | grep -q "versionCode='1'"
           echo "$BADGING" | grep -q "versionName='1.0.0'"
           ls -lh dist/MAGWAY-KEYBOARD.apk
 
-      - name: Upload Signed Release APK artifact
+      - name: 12. Upload Signed Release APK artifact
         if: steps.signing_check.outputs.has_signing == 'true'
         uses: actions/upload-artifact@v4
         with:
