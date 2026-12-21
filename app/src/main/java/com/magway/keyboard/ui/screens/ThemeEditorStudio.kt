@@ -90,6 +90,7 @@ import com.magway.keyboard.ui.components.Primary3DButton
 import com.magway.keyboard.ui.components.ProductSurfaceCard
 import com.magway.keyboard.ui.components.Secondary3DButton
 import com.magway.keyboard.ui.theme.NotoMyanmarFontFamily
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class EditorTab(val labelEn: String, val labelMy: String, val icon: ImageVector) {
@@ -909,7 +910,7 @@ private fun KeyDesignEditorPanel(
             StudioSliderRow(if (isEn) "Corner Radius" else "ထောင့်ဝိုင်း", draft.cornerRadiusDp, 4f..22f, "${draft.cornerRadiusDp.roundToInt()}dp") {
                 onUpdateLive(draft.copy(cornerRadiusDp = it))
             }
-            StudioSliderRow(if (isEn) "Border Thickness" else "ဘောင်အထူ", draft.keyBorderWidthDp, 0.4f..2.6f, String.format("%.1fdp", draft.keyBorderWidthDp)) {
+            StudioSliderRow(if (isEn) "Border Thickness" else "ဘောင်အထူ", draft.keyBorderWidthDp, 0.4f..2.6f, String.format(Locale.US, "%.1fdp", draft.keyBorderWidthDp)) {
                 onUpdateLive(draft.copy(keyBorderWidthDp = it))
             }
             StudioSliderRow(if (isEn) "Key Width Scale" else "ခလုတ်အကျယ်", draft.keyWidthScale, 0.85f..1.05f, "${(draft.keyWidthScale * 100).roundToInt()}%") {
@@ -918,7 +919,7 @@ private fun KeyDesignEditorPanel(
             StudioSliderRow(if (isEn) "Key Height Scale" else "ခလုတ်အမြင့်", draft.keyHeightScale, 0.82f..1.05f, "${(draft.keyHeightScale * 100).roundToInt()}%") {
                 onUpdateLive(draft.copy(keyHeightScale = it))
             }
-            StudioSliderRow(if (isEn) "Key Spacing" else "ခလုတ်အကွာအဝေး", draft.keySpacingDp, 2f..8f, String.format("%.1fdp", draft.keySpacingDp)) {
+            StudioSliderRow(if (isEn) "Key Spacing" else "ခလုတ်အကွာအဝေး", draft.keySpacingDp, 2f..8f, String.format(Locale.US, "%.1fdp", draft.keySpacingDp)) {
                 onUpdateLive(draft.copy(keySpacingDp = it))
             }
             StudioSliderRow(if (isEn) "Key Opacity" else "ခလုတ်အလင်းပေါက်", draft.keyOpacity, 0.18f..1.0f, "${(draft.keyOpacity * 100).roundToInt()}%") {
@@ -927,7 +928,7 @@ private fun KeyDesignEditorPanel(
             StudioSliderRow(if (isEn) "Key Shadow" else "ခလုတ်အရိပ်", draft.shadowIntensity, 0f..1.0f, "${(draft.shadowIntensity * 100).roundToInt()}%") {
                 onUpdateLive(draft.copy(shadowIntensity = it))
             }
-            StudioSliderRow(if (isEn) "3D Depth" else "3D ဖောင်းကြွမှု", draft.keyDepth3dDp, 0f..5.5f, String.format("%.1fdp", draft.keyDepth3dDp)) {
+            StudioSliderRow(if (isEn) "3D Depth" else "3D ဖောင်းကြွမှု", draft.keyDepth3dDp, 0f..5.5f, String.format(Locale.US, "%.1fdp", draft.keyDepth3dDp)) {
                 onUpdateLive(draft.copy(keyDepth3dDp = it))
             }
             StudioSliderRow(if (isEn) "Gloss / Highlight" else "တောက်ပအလင်း", draft.keyGlossIntensity, 0f..1.0f, "${(draft.keyGlossIntensity * 100).roundToInt()}%") {
@@ -960,7 +961,7 @@ private fun KeyDesignEditorPanel(
             StudioSliderRow(if (isEn) "Key Corner Radius" else "ထောင့်ဝိုင်း", cr, 4f..22f, "${cr.roundToInt()}dp") {
                 updateOverride(pushHistory = false) { ov -> ov.copy(cornerRadiusDp = it) }
             }
-            StudioSliderRow(if (isEn) "Key Border Width" else "ဘောင်အထူ", bw, 0.4f..2.6f, String.format("%.1fdp", bw)) {
+            StudioSliderRow(if (isEn) "Key Border Width" else "ဘောင်အထူ", bw, 0.4f..2.6f, String.format(Locale.US, "%.1fdp", bw)) {
                 updateOverride(pushHistory = false) { ov -> ov.copy(borderWidthDp = it) }
             }
             StudioSliderRow(if (isEn) "Key Gloss" else "တောက်ပအလင်း", gl, 0f..1.0f, "${(gl * 100).roundToInt()}%") {
@@ -1200,13 +1201,13 @@ private fun FontEditorPanel(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold
         )
-        StudioSliderRow(if (isEn) "Shadow Blur" else "အရိပ်အရွယ်", fx.shadowRadiusDp, 0f..8f, String.format("%.1fdp", fx.shadowRadiusDp)) {
+        StudioSliderRow(if (isEn) "Shadow Blur" else "အရိပ်အရွယ်", fx.shadowRadiusDp, 0f..8f, String.format(Locale.US, "%.1fdp", fx.shadowRadiusDp)) {
             onUpdateLive(draft.copy(textEffect = fx.copy(shadowRadiusDp = it)))
         }
         StudioSliderRow(if (isEn) "Shadow Strength" else "အရိပ်အား", fx.shadowAlpha, 0f..1f, "${(fx.shadowAlpha * 100).roundToInt()}%") {
             onUpdateLive(draft.copy(textEffect = fx.copy(shadowAlpha = it)))
         }
-        StudioSliderRow(if (isEn) "Outline Width" else "အနားသတ်အထူ", fx.outlineWidthDp, 0f..2f, String.format("%.1fdp", fx.outlineWidthDp)) {
+        StudioSliderRow(if (isEn) "Outline Width" else "အနားသတ်အထူ", fx.outlineWidthDp, 0f..2f, String.format(Locale.US, "%.1fdp", fx.outlineWidthDp)) {
             onUpdateLive(draft.copy(textEffect = fx.copy(outlineWidthDp = it)))
         }
         Spacer(modifier = Modifier.height(6.dp))
