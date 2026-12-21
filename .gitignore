@@ -20,6 +20,7 @@ debug.keystore
 *.keystore
 *.p12
 *.pk8
+*.b64
 dist/
 dist-debug/
 .android-preview/
