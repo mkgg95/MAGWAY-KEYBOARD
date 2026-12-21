@@ -46,6 +46,29 @@ jobs:
       - name: 6. Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
+      - name: Ensure debug keystore exists for debugConfig
+        run: |
+          if [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore"
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Decoding debug.keystore from debug.keystore.base64"
+            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            touch .ci_created_debug_keystore
+          else
+            echo "Generating standard Android debug keystore for CI debug build"
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            touch .ci_created_debug_keystore
+          fi
+          test -s debug.keystore
+
       - name: 7. Build Debug APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
@@ -166,4 +189,8 @@ jobs:
 
       - name: Clean up decoded keystore
         if: always()
-        run: rm -f "${{ runner.temp }}/release.jks"
+        run: |
+          rm -f "${{ runner.temp }}/release.jks"
+          if [ -f .ci_created_debug_keystore ]; then
+            rm -f debug.keystore .ci_created_debug_keystore
+          fi
