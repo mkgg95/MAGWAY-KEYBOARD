@@ -163,8 +163,7 @@ class MagwayInputMethodService :
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         attachTreeOwnersToWindowDecor()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        safeMoveLifecycleToResumed()
         if (::controller.isInitialized) {
             controller.onStartInput(info)
         }
@@ -173,10 +172,7 @@ class MagwayInputMethodService :
     override fun onWindowShown() {
         super.onWindowShown()
         attachTreeOwnersToWindowDecor()
-        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        }
+        safeMoveLifecycleToResumed()
         if (::controller.isInitialized) {
             controller.refreshVoiceCapability()
         }
@@ -229,9 +225,22 @@ class MagwayInputMethodService :
         if (::controller.isInitialized) {
             controller.destroy()
         }
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
         store.clear()
         serviceScope.cancel()
+    }
+
+    private fun safeMoveLifecycleToResumed() {
+        val state = lifecycleRegistry.currentState
+        if (state == Lifecycle.State.DESTROYED || !state.isAtLeast(Lifecycle.State.CREATED)) return
+        if (!state.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        }
+        if (lifecycleRegistry.currentState == Lifecycle.State.STARTED) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
     }
 
     private fun attachTreeOwnersToWindowDecor() {

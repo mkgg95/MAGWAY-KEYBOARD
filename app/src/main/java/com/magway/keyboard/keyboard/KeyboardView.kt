@@ -101,8 +101,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.content.res.Configuration
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -240,10 +242,16 @@ fun MagwayKeyboardView(
             } else {
                 emptyList()
             }
-            val bodyHeight = if (uiState.activePanel == ActivePanel.KEYS && keyRows.size >= 5) {
-                (theme.keyboardHeightDp * 1.12f).coerceIn(272f, 345f).dp
-            } else {
-                theme.keyboardHeightDp.dp
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val bodyHeight = when {
+                isLandscape && uiState.activePanel == ActivePanel.KEYS && keyRows.size >= 5 ->
+                    (theme.keyboardHeightDp * 0.72f).coerceIn(185f, 215f).dp
+                isLandscape ->
+                    (theme.keyboardHeightDp * 0.68f).coerceIn(165f, 200f).dp
+                uiState.activePanel == ActivePanel.KEYS && keyRows.size >= 5 ->
+                    (theme.keyboardHeightDp * 1.12f).coerceIn(272f, 345f).dp
+                else ->
+                    theme.keyboardHeightDp.dp
             }
             when (uiState.activePanel) {
                 ActivePanel.KEYS -> {
@@ -277,10 +285,11 @@ fun MagwayKeyboardView(
                                 .weight(if (isOneHanded) 0.86f else 1f)
                                 .fillMaxHeight()
                         ) {
-                            val rowSpacing = (theme.keySpacingDp * 1.15f).dp
+                            val rowSpacing = if (isLandscape) (theme.keySpacingDp * 0.85f).coerceAtLeast(2.5f).dp else (theme.keySpacingDp * 1.15f).dp
                             val totalSpacing = rowSpacing * (rows.size - 1)
                             val rawRowHeight = (maxHeight - totalSpacing) / rows.size
                             val rowHeight = rawRowHeight * theme.keySizeScale.coerceIn(0.88f, 1.05f)
+                            val isCompactRow = isLandscape || rowHeight < 42.dp
 
                             Column(
                                 modifier = Modifier.fillMaxSize(),
@@ -322,7 +331,7 @@ fun MagwayKeyboardView(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(if (uiState.mode == KeyboardMode.SYMBOLS_1) (rowHeight - 6.dp).coerceAtLeast(36.dp) else rowHeight),
+                                        .height(if (uiState.mode == KeyboardMode.SYMBOLS_1) (rowHeight - 6.dp).coerceAtLeast(32.dp) else rowHeight),
                                     horizontalArrangement = Arrangement.spacedBy(theme.keySpacingDp.dp)
                                 ) {
                                     row.forEach { key ->
@@ -331,6 +340,7 @@ fun MagwayKeyboardView(
                                             theme = theme,
                                             uiState = uiState,
                                             settings = settings,
+                                            isCompactRow = isCompactRow,
                                             modifier = Modifier
                                                 .weight(key.weight)
                                                 .fillMaxHeight(),
@@ -694,6 +704,7 @@ private fun KeyboardKeyButton(
     theme: KeyboardTheme,
     uiState: KeyboardUiState,
     settings: KeyboardSettings,
+    isCompactRow: Boolean = false,
     modifier: Modifier = Modifier,
     onPress: (String?) -> Unit,
     onBackspaceRepeat: () -> Unit,
@@ -1074,16 +1085,23 @@ private fun KeyboardKeyButton(
             else -> {
                 val displayText = KeyboardLayout.formatKeyDisplayLabel(key.label)
                 val isMyanmarMark = displayText != key.label
+                val baseFontSize = if (isCompactRow) {
+                    (theme.fontSizeSp * 0.86f).coerceIn(13f, 17f)
+                } else {
+                    theme.fontSizeSp
+                }
+                val resolvedFontSize = if (isMyanmarMark) (baseFontSize - 0.5f).coerceAtLeast(12.5f) else baseFontSize
                 Text(
                     text = displayText,
                     color = textColor,
-                    fontSize = (if (isMyanmarMark) (theme.fontSizeSp - 0.5f).coerceAtLeast(13f) else theme.fontSizeSp).sp,
-                    lineHeight = (theme.fontSizeSp + 8f).sp,
+                    fontSize = resolvedFontSize.sp,
+                    lineHeight = (resolvedFontSize + 7f).sp,
                     fontFamily = NotoMyanmarFontFamily,
                     fontWeight = resolvedFontWeight,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = when {
+                        showHint && isCompactRow -> Modifier.padding(top = 2.dp)
                         showHint -> Modifier.padding(top = 5.dp)
                         isMyanmarMark -> Modifier.padding(bottom = 1.dp)
                         else -> Modifier

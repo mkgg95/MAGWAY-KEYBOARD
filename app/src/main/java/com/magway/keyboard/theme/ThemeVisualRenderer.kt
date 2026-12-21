@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.CornerRadius
@@ -27,8 +28,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
@@ -96,15 +99,34 @@ fun KeyboardBackdropSurface(
         0.2f
     }
 
+    val context = LocalContext.current
+    val backgroundPhotoFile = remember(theme.backgroundPhotoPath) {
+        theme.backgroundPhotoPath
+            ?.takeIf { it.isNotBlank() }
+            ?.let { File(it) }
+            ?.takeIf { it.exists() }
+    }
+
     Box(modifier = modifier) {
-        if (!theme.backgroundPhotoPath.isNullOrBlank() && File(theme.backgroundPhotoPath).exists()) {
+        if (backgroundPhotoFile != null) {
             val blurModifier = if (!performanceMode && !isMiniPreview && theme.backgroundBlurDp > 0.5f) {
                 Modifier.blur(theme.backgroundBlurDp.dp)
             } else {
                 Modifier
             }
+            val imageRequest = remember(backgroundPhotoFile, isMiniPreview, performanceMode) {
+                ImageRequest.Builder(context)
+                    .data(backgroundPhotoFile)
+                    .size(
+                        width = if (isMiniPreview) 480 else if (performanceMode) 720 else 1024,
+                        height = if (isMiniPreview) 300 else if (performanceMode) 480 else 640
+                    )
+                    .allowRgb565(true)
+                    .crossfade(false)
+                    .build()
+            }
             AsyncImage(
-                model = File(theme.backgroundPhotoPath),
+                model = imageRequest,
                 contentDescription = theme.name,
                 contentScale = if (theme.backgroundCropCenter) ContentScale.Crop else ContentScale.FillBounds,
                 modifier = Modifier

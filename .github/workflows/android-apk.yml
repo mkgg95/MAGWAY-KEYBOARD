@@ -32,6 +32,17 @@ jobs:
       - name: 5. Restore Gradle dependencies
         run: ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath >/dev/null
 
+      - name: Read app version from Gradle config
+        id: app_version
+        run: |
+          VERSION_CODE=$(grep -E '^\s*versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
+          VERSION_NAME=$(grep -E '^\s*versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          test -n "$VERSION_CODE"
+          test -n "$VERSION_NAME"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "Detected com.magway.keyboard v${VERSION_NAME} (versionCode=${VERSION_CODE})"
+
       - name: 6. Run unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
@@ -39,6 +50,9 @@ jobs:
         run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Verify Debug APK exists, package name & signature
+        env:
+          VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.app_version.outputs.version_name }}
         run: |
           AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
           APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
@@ -48,8 +62,8 @@ jobs:
           BADGING=$("$AAPT2" dump badging "$DEBUG_APK" | head -n 5)
           echo "$BADGING"
           echo "$BADGING" | grep -q "package: name='com.magway.keyboard'"
-          echo "$BADGING" | grep -q "versionCode='1'"
-          echo "$BADGING" | grep -q "versionName='1.0.0'"
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
 
       - name: Check and decode Release Signing Keystore
         id: signing_check
@@ -71,16 +85,22 @@ jobs:
             {
               echo "### Signed Release APK Not Built"
               echo "Missing GitHub Secrets:$missing"
-              echo "Configure \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` to generate a signed \`MAGWAY-KEYBOARD.apk\`."
+              echo "Configure \`ANDROID_KEYSTORE_BASE64\`, \`ANDROID_KEYSTORE_PASSWORD\`, \`ANDROID_KEY_ALIAS\`, and \`ANDROID_KEY_PASSWORD\` to generate a signed \`MAGWAY-KEYBOARD-v${{ steps.app_version.outputs.version_name }}.apk\`."
+              echo "Only a **debug-only** APK artifact is uploaded for this run."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/release.jks"
-          keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$STORE_PW" -alias "$KEY_AL" >/dev/null
           if [ "$KEY_AL" != "upload" ]; then
-            echo "::warning::ANDROID_KEY_ALIAS is not 'upload'. app/build.gradle.kts expects keyAlias 'upload' unless updated."
+            echo "::error::ANDROID_KEY_ALIAS must be 'upload' to match signingConfigs.release in app/build.gradle.kts (or update keyAlias in app/build.gradle.kts to match your existing keystore alias)."
+            exit 1
           fi
+
+          KEYSTORE_FILE="${{ runner.temp }}/release.jks"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PW" -alias "$KEY_AL" >/dev/null
           echo "has_signing=true" >> "$GITHUB_OUTPUT"
 
       - name: 8. Build Signed Release APK
@@ -91,42 +111,59 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      - name: 9-11. Verify Release APK exists, package name & signature
+      - name: 9-11. Verify Release APK exists, package name & non-debug signature
         if: steps.signing_check.outputs.has_signing == 'true'
+        env:
+          VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.app_version.outputs.version_name }}
         run: |
           AAPT2="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/aapt2"
           APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/36.0.0/apksigner"
+          RELEASE_NAME="MAGWAY-KEYBOARD-v${VERSION_NAME}.apk"
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/MAGWAY-KEYBOARD.apk
-          test -f dist/MAGWAY-KEYBOARD.apk
+          rm -f dist/*.apk
+          cp app/build/outputs/apk/release/app-release.apk "dist/${RELEASE_NAME}"
+          test -f "dist/${RELEASE_NAME}"
           test "$(find dist -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
-          "$APKSIGNER" verify --verbose --print-certs dist/MAGWAY-KEYBOARD.apk
-          BADGING=$("$AAPT2" dump badging dist/MAGWAY-KEYBOARD.apk | head -n 5)
+          VERIFY_OUT=$("$APKSIGNER" verify --verbose --print-certs "dist/${RELEASE_NAME}")
+          echo "$VERIFY_OUT"
+          if echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
+            echo "::error::Release APK appears to be signed with a debug certificate!"
+            exit 1
+          fi
+          BADGING=$("$AAPT2" dump badging "dist/${RELEASE_NAME}" | head -n 5)
           echo "$BADGING"
           echo "$BADGING" | grep -q "package: name='com.magway.keyboard'"
-          echo "$BADGING" | grep -q "versionCode='1'"
-          echo "$BADGING" | grep -q "versionName='1.0.0'"
-          ls -lh dist/MAGWAY-KEYBOARD.apk
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
+          ls -lh "dist/${RELEASE_NAME}"
 
       - name: 12. Upload Signed Release APK artifact
         if: steps.signing_check.outputs.has_signing == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: magway-keyboard-release-apk
-          path: dist/MAGWAY-KEYBOARD.apk
+          path: dist/MAGWAY-KEYBOARD-v${{ steps.app_version.outputs.version_name }}.apk
           if-no-files-found: error
 
       - name: Stage Debug APK when release secrets are absent
         if: steps.signing_check.outputs.has_signing != 'true'
+        env:
+          VERSION_NAME: ${{ steps.app_version.outputs.version_name }}
         run: |
           mkdir -p dist-debug
-          cp app/build/outputs/apk/debug/app-debug.apk dist-debug/MAGWAY-KEYBOARD-debug.apk
-          ls -lh dist-debug/MAGWAY-KEYBOARD-debug.apk
+          rm -f dist-debug/*.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist-debug/MAGWAY-KEYBOARD-v${VERSION_NAME}-debug.apk"
+          ls -lh "dist-debug/MAGWAY-KEYBOARD-v${VERSION_NAME}-debug.apk"
 
       - name: Upload Debug APK artifact (when release secrets absent)
         if: steps.signing_check.outputs.has_signing != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: magway-keyboard-debug-apk
-          path: dist-debug/MAGWAY-KEYBOARD-debug.apk
+          path: dist-debug/MAGWAY-KEYBOARD-v${{ steps.app_version.outputs.version_name }}-debug.apk
           if-no-files-found: error
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/release.jks"

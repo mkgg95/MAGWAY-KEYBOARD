@@ -145,6 +145,7 @@ class VoiceTypingManager(private val context: Context) {
     }
 
     fun destroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         runOnMain {
             destroyRecognizerInternal()
             _state.value = VoiceState.Idle
