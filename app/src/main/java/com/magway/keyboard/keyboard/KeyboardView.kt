@@ -105,6 +105,7 @@ import android.content.res.Configuration
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -115,18 +116,25 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.magway.keyboard.data.ClipboardEntryEntity
 import com.magway.keyboard.engine.VoiceCapabilityInfo
 import com.magway.keyboard.engine.VoiceState
 import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.theme.DecorationLayer
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
 import com.magway.keyboard.theme.KeyboardBackdropSurface
 import com.magway.keyboard.theme.KeyboardTheme
+import com.magway.keyboard.theme.KeycapGlossOverlay
+import com.magway.keyboard.theme.StyledKeyLabel
+import com.magway.keyboard.theme.ThemeDecorationsOverlay
 import com.magway.keyboard.theme.ThemeFontWeight
+import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
 import com.magway.keyboard.ui.theme.NotoMyanmarFontFamily
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -354,6 +362,16 @@ fun MagwayKeyboardView(
                                 }
                             }
                         }
+                            if (!settings.performanceMode && theme.decorations.any { it.layer == DecorationLayer.OVER_KEYS }) {
+                                ThemeDecorationsOverlay(
+                                    decorations = theme.decorations,
+                                    layer = DecorationLayer.OVER_KEYS,
+                                    editable = false,
+                                    isMiniPreview = false,
+                                    baseStickerSizeDp = 30.dp,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            }
                         }
 
                         if (isOneHanded && isOneHandedLeft) {
@@ -736,19 +754,34 @@ private fun KeyboardKeyButton(
 
     val isActionKey = key.type != KeyType.CHARACTER && key.type != KeyType.SPACE
     val isEnter = key.type == KeyType.ENTER
+    val isSpace = key.type == KeyType.SPACE
     val isActiveShift = key.type == KeyType.SHIFT && (uiState.shifted || uiState.capsLock)
+    val keyOverride = remember(theme.perKeyOverrides, key.type, key.label) {
+        resolveKeyOverrideFor(theme.perKeyOverrides, key.type.name, key.label)
+    }
+
+    val effectiveAlpha = if (theme.keyBgBlendMode && !isEnter && !isSpace && keyOverride?.backgroundColor == null) {
+        theme.keyOpacity.coerceIn(0.20f, 0.72f)
+    } else {
+        theme.keyOpacity
+    }
 
     val unpressedColor = when {
+        keyOverride?.backgroundColor != null -> Color(keyOverride.backgroundColor)
+        isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
         isEnter -> Color(theme.accentColor)
         isActiveShift -> Color(theme.accentColor).copy(alpha = 0.35f)
-        isActionKey -> Color(theme.specialKeyColor).copy(alpha = theme.keyOpacity)
-        else -> Color(theme.keyColor).copy(alpha = theme.keyOpacity)
+        isActionKey -> Color(theme.specialKeyColor).copy(alpha = effectiveAlpha)
+        else -> Color(theme.keyColor).copy(alpha = effectiveAlpha)
     }
     val secondaryGradColor = when {
+        keyOverride?.secondaryColor != null -> Color(keyOverride.secondaryColor)
+        keyOverride?.backgroundColor != null -> Color(keyOverride.backgroundColor)
+        isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
         isEnter -> Color(theme.accentColor)
         isActiveShift -> Color(theme.accentColor).copy(alpha = 0.28f)
-        isActionKey -> Color(theme.specialKeyColor).copy(alpha = (theme.keyOpacity - 0.06f).coerceAtLeast(0.25f))
-        else -> Color(theme.keySecondaryColor).copy(alpha = theme.keyOpacity)
+        isActionKey -> Color(theme.specialKeyColor).copy(alpha = (effectiveAlpha - 0.06f).coerceAtLeast(0.20f))
+        else -> Color(theme.keySecondaryColor).copy(alpha = effectiveAlpha)
     }
     val pressedTintAlpha = when (theme.pressAnimation) {
         KeyPressAnimationStyle.NEON_PULSE -> 0.78f
@@ -762,16 +795,18 @@ private fun KeyboardKeyButton(
     }
 
     val textColor = when {
+        keyOverride?.textColor != null -> Color(keyOverride.textColor)
         isEnter -> Color.White
         isActiveShift -> Color(theme.accentColor)
         else -> Color(theme.keyTextColor)
     }
     val secTextColor = Color(theme.secondaryLabelColor)
 
+    val effectiveCornerRadius = keyOverride?.cornerRadiusDp ?: theme.cornerRadiusDp
     val cornerShape: Shape = resolveKeyShape(
         style = theme.keyShape,
-        cornerRadiusDp = theme.cornerRadiusDp,
-        isSpaceKey = key.type == KeyType.SPACE
+        cornerRadiusDp = effectiveCornerRadius,
+        isSpaceKey = isSpace
     )
 
     val shadowDp = if (settings.performanceMode || !settings.keyShadowEnabled) 0.dp else {
@@ -785,12 +820,21 @@ private fun KeyboardKeyButton(
         ThemeFontWeight.SEMIBOLD -> FontWeight.SemiBold
     }
 
+    val effectiveBorderWidth = keyOverride?.borderWidthDp ?: theme.keyBorderWidthDp
     val borderStrokeWidth = when {
         settings.highContrastMode -> 1.4.dp
-        isPressed && theme.pressAnimation == KeyPressAnimationStyle.NEON_PULSE -> (theme.keyBorderWidthDp + 0.9f).dp
-        theme.keyShape == KeyShapeStyle.TACTILE_BEVEL -> (theme.keyBorderWidthDp + 0.4f).dp
-        else -> theme.keyBorderWidthDp.coerceAtLeast(0.4f).dp
+        isPressed && theme.pressAnimation == KeyPressAnimationStyle.NEON_PULSE -> (effectiveBorderWidth + 0.9f).dp
+        theme.keyShape == KeyShapeStyle.TACTILE_BEVEL -> (effectiveBorderWidth + 0.35f).dp
+        else -> effectiveBorderWidth.coerceAtLeast(0.4f).dp
     }
+    val context = LocalContext.current
+    val keyBgFile = remember(keyOverride?.backgroundImagePath, theme.keyBackgroundImagePath) {
+        (keyOverride?.backgroundImagePath ?: theme.keyBackgroundImagePath)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { File(it) }
+            ?.takeIf { it.exists() }
+    }
+    val effectiveGloss = if (settings.performanceMode) 0f else (keyOverride?.glossIntensity ?: theme.keyGlossIntensity)
 
     val gestureModifier = if (key.type == KeyType.SPACE) {
         Modifier.pointerInput(key, settings.longPressDurationMs, settings.enabledLanguages) {
@@ -865,32 +909,34 @@ private fun KeyboardKeyButton(
         }
     }
 
-    val isLightKeycap = Color(theme.keyColor).luminance() > 0.55f
+    val isLightKeycap = unpressedColor.luminance() > 0.55f
     val pressOffsetY = if (isPressed && !settings.reducedMotion && !settings.performanceMode && settings.keyPressAnimationEnabled) {
         3.0f
     } else {
         0f
     }
     val bottomBevelLipDp = if (settings.performanceMode || !settings.keyShadowEnabled || isPressed) 0.dp else {
-        (theme.shadowIntensity * 4.2f).coerceIn(2.0f, 3.2f).dp
+        theme.keyDepth3dDp.coerceIn(0f, 6f).dp
     }
     val bevelLipColor = when {
-        isPressed || !settings.keyShadowEnabled || settings.performanceMode -> Color.Transparent
+        isPressed || !settings.keyShadowEnabled || settings.performanceMode || bottomBevelLipDp <= 0.dp -> Color.Transparent
         isEnter -> Color(
-            red = (Color(theme.accentColor).red * 0.72f).coerceIn(0f, 1f),
-            green = (Color(theme.accentColor).green * 0.72f).coerceIn(0f, 1f),
-            blue = (Color(theme.accentColor).blue * 0.78f).coerceIn(0f, 1f),
+            red = (unpressedColor.red * 0.70f).coerceIn(0f, 1f),
+            green = (unpressedColor.green * 0.70f).coerceIn(0f, 1f),
+            blue = (unpressedColor.blue * 0.76f).coerceIn(0f, 1f),
             alpha = 1f
         )
-        isLightKeycap -> Color(0xFF94A3B8).copy(alpha = (0.36f + theme.shadowIntensity * 0.22f).coerceIn(0.30f, 0.52f))
-        else -> Color.Black.copy(alpha = (0.32f + theme.shadowIntensity * 0.24f).coerceIn(0.28f, 0.52f))
+        keyOverride?.borderColor != null -> Color(keyOverride.borderColor).copy(alpha = 0.72f)
+        isLightKeycap -> Color(0xFF94A3B8).copy(alpha = (0.36f + theme.shadowIntensity * 0.22f).coerceIn(0.30f, 0.56f))
+        else -> Color.Black.copy(alpha = (0.34f + theme.shadowIntensity * 0.24f).coerceIn(0.28f, 0.56f))
     }
+    val resolvedBorderColor = Color(keyOverride?.borderColor ?: theme.keyBorderColor)
 
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scale * theme.keyWidthScale.coerceIn(0.84f, 1.06f)
+                scaleY = scale * theme.keyHeightScale.coerceIn(0.80f, 1.06f)
                 translationY = pressOffsetY
             }
             .shadow(
@@ -925,19 +971,17 @@ private fun KeyboardKeyButton(
                 width = borderStrokeWidth,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        if (settings.highContrastMode) {
-                            Color.White.copy(alpha = 0.65f)
-                        } else if (isPressed) {
-                            Color(theme.accentColor).copy(alpha = 0.72f)
-                        } else if (isLightKeycap) {
-                            Color.White.copy(alpha = 0.90f)
-                        } else {
-                            Color.White.copy(alpha = 0.28f)
+                        when {
+                            settings.highContrastMode -> Color.White.copy(alpha = 0.65f)
+                            isPressed -> Color(theme.accentColor).copy(alpha = 0.72f)
+                            keyOverride?.borderColor != null -> resolvedBorderColor
+                            isLightKeycap -> Color.White.copy(alpha = 0.90f)
+                            else -> Color.White.copy(alpha = 0.32f)
                         },
-                        if (theme.keyShape == KeyShapeStyle.TACTILE_BEVEL) {
-                            if (isLightKeycap) Color(0xFF94A3B8).copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.32f)
-                        } else {
-                            Color(theme.keyBorderColor).copy(alpha = if (isLightKeycap) 0.80f else 0.55f)
+                        when {
+                            keyOverride?.borderColor != null -> resolvedBorderColor
+                            theme.keyShape == KeyShapeStyle.TACTILE_BEVEL -> resolvedBorderColor.copy(alpha = 0.85f)
+                            else -> resolvedBorderColor.copy(alpha = if (isLightKeycap) 0.80f else 0.58f)
                         }
                     )
                 ),
@@ -947,6 +991,37 @@ private fun KeyboardKeyButton(
             .testTag("key_${key.label}"),
         contentAlignment = Alignment.Center
     ) {
+        if (keyBgFile != null && !settings.performanceMode) {
+            val keyReq = remember(keyBgFile) {
+                ImageRequest.Builder(context)
+                    .data(keyBgFile)
+                    .size(256, 256)
+                    .allowRgb565(false)
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = keyReq,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = theme.keyOpacity.coerceIn(0.35f, 1f) }
+            )
+        }
+        if (effectiveGloss > 0.02f && !isPressed) {
+            KeycapGlossOverlay(intensity = effectiveGloss, modifier = Modifier.matchParentSize())
+        }
+        if (isSpace && !settings.performanceMode && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
+            ThemeDecorationsOverlay(
+                decorations = theme.decorations,
+                layer = DecorationLayer.SPACEBAR,
+                editable = false,
+                isMiniPreview = false,
+                baseStickerSizeDp = 28.dp,
+                modifier = Modifier.matchParentSize()
+            )
+        }
         if (isPressed && settings.keyPopupEnabled && key.type == KeyType.CHARACTER && !showAlternatesPopup) {
             Popup(
                 alignment = Alignment.TopCenter,
@@ -1091,15 +1166,15 @@ private fun KeyboardKeyButton(
                     theme.fontSizeSp
                 }
                 val resolvedFontSize = if (isMyanmarMark) (baseFontSize - 0.5f).coerceAtLeast(12.5f) else baseFontSize
-                Text(
+                StyledKeyLabel(
                     text = displayText,
                     color = textColor,
                     fontSize = resolvedFontSize.sp,
                     lineHeight = (resolvedFontSize + 7f).sp,
                     fontFamily = NotoMyanmarFontFamily,
                     fontWeight = resolvedFontWeight,
+                    textEffect = if (settings.performanceMode) com.magway.keyboard.theme.TextEffectConfig() else theme.textEffect,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
                     modifier = when {
                         showHint && isCompactRow -> Modifier.padding(top = 2.dp)
                         showHint -> Modifier.padding(top = 5.dp)

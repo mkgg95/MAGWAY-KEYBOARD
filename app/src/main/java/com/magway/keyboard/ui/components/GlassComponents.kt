@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +28,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.magway.keyboard.theme.DecorationLayer
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
 import com.magway.keyboard.theme.KeyboardBackdropSurface
+import com.magway.keyboard.theme.KeycapGlossOverlay
+import com.magway.keyboard.theme.StyledKeyLabel
+import com.magway.keyboard.theme.ThemeDecorationsOverlay
+import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
@@ -1056,6 +1062,7 @@ fun MiniKeyboardPreview(
         val mmFontSize = if (heightDp >= 140.dp) 7.4.sp else 6.4.sp
         val mmHintSize = if (heightDp >= 140.dp) 4.4.sp else 3.8.sp
 
+        val miniKeyLipDp = (theme.keyDepth3dDp * 0.48f).coerceIn(0f, 2.2f).dp
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -1086,34 +1093,76 @@ fun MiniKeyboardPreview(
                     ) {
                         row.forEach { key ->
                             val isEnter = key.type == com.magway.keyboard.keyboard.KeyType.ENTER
-                            val isAction = key.type != com.magway.keyboard.keyboard.KeyType.CHARACTER &&
-                                key.type != com.magway.keyboard.keyboard.KeyType.SPACE
-                            val shape = if (key.type == com.magway.keyboard.keyboard.KeyType.SPACE) spaceShape else keyShape
-                            val capBrush = when {
-                                isEnter -> Brush.verticalGradient(listOf(accentCol, enterLipCol))
-                                isAction -> Brush.verticalGradient(listOf(specialCol, specialCol))
-                                else -> Brush.verticalGradient(listOf(keyCol, keySecCol))
+                            val isSpace = key.type == com.magway.keyboard.keyboard.KeyType.SPACE
+                            val isAction = key.type != com.magway.keyboard.keyboard.KeyType.CHARACTER && !isSpace
+                            val ov = resolveKeyOverrideFor(theme.perKeyOverrides, key.type.name, key.label)
+                            val shape = resolveKeyShape(
+                                style = theme.keyShape,
+                                cornerRadiusDp = ov?.cornerRadiusDp ?: theme.cornerRadiusDp,
+                                isSpaceKey = isSpace
+                            )
+                            val effAlpha = if (theme.keyBgBlendMode && !isEnter && !isSpace && ov?.backgroundColor == null) {
+                                theme.keyOpacity.coerceIn(0.24f, 0.70f)
+                            } else theme.keyOpacity
+                            val capTop = when {
+                                ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
+                                isEnter -> accentCol
+                                isAction -> specialCol.copy(alpha = effAlpha)
+                                else -> keyCol.copy(alpha = effAlpha)
                             }
+                            val capBot = when {
+                                ov?.secondaryColor != null -> Color(ov.secondaryColor)
+                                ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
+                                isEnter -> enterLipCol
+                                isAction -> specialCol.copy(alpha = (effAlpha - 0.05f).coerceAtLeast(0.2f))
+                                else -> keySecCol.copy(alpha = effAlpha)
+                            }
+                            val capText = when {
+                                ov?.textColor != null -> Color(ov.textColor)
+                                isEnter -> Color.White
+                                else -> textCol
+                            }
+                            val capBorder = Color(ov?.borderColor ?: theme.keyBorderColor)
+                            val capLip = if (isEnter) {
+                                Color(red = capTop.red * 0.7f, green = capTop.green * 0.7f, blue = capTop.blue * 0.76f, alpha = 1f)
+                            } else if (ov?.borderColor != null) {
+                                capBorder.copy(alpha = 0.72f)
+                            } else bevelLipCol
                             Box(
                                 modifier = Modifier
                                     .weight(key.weight)
                                     .fillMaxSize()
                                     .clip(shape)
-                                    .background(if (isEnter) enterLipCol else bevelLipCol)
+                                    .background(capLip)
                                     .padding(bottom = miniKeyLipDp)
                                     .clip(shape)
-                                    .background(capBrush)
+                                    .background(Brush.verticalGradient(listOf(capTop, capBot)))
                                     .border(
-                                        width = 0.5.dp,
-                                        color = if (isLightTheme && !isEnter) Color.White.copy(alpha = 0.85f) else borderCol.copy(alpha = 0.6f),
+                                        width = (ov?.borderWidthDp ?: theme.keyBorderWidthDp).coerceIn(0.4f, 1.3f).dp,
+                                        color = if (isLightTheme && !isEnter && ov?.borderColor == null) Color.White.copy(alpha = 0.85f) else capBorder.copy(alpha = 0.72f),
                                         shape = shape
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val effGloss = ov?.glossIntensity ?: theme.keyGlossIntensity
+                                if (effGloss > 0.05f) {
+                                    KeycapGlossOverlay(intensity = effGloss, modifier = Modifier.matchParentSize())
+                                }
+                                if (isSpace && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
+                                    ThemeDecorationsOverlay(
+                                        decorations = theme.decorations,
+                                        layer = DecorationLayer.SPACEBAR,
+                                        isMiniPreview = true,
+                                        baseStickerSizeDp = 20.dp,
+                                        modifier = Modifier.matchParentSize()
+                                    )
+                                }
                                 if (!key.hintLabel.isNullOrEmpty()) {
                                     Text(
                                         text = key.hintLabel,
-                                        color = textCol.copy(alpha = 0.55f),
+                                        color = capText.copy(alpha = 0.55f),
                                         fontSize = mmHintSize,
                                         lineHeight = mmHintSize,
                                         modifier = Modifier
@@ -1125,19 +1174,19 @@ fun MiniKeyboardPreview(
                                     com.magway.keyboard.keyboard.KeyType.SHIFT -> Icon(
                                         imageVector = Icons.Rounded.KeyboardCapslock,
                                         contentDescription = "Shift",
-                                        tint = textCol,
+                                        tint = capText,
                                         modifier = Modifier.size(iconSize)
                                     )
                                     com.magway.keyboard.keyboard.KeyType.BACKSPACE -> Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Backspace,
                                         contentDescription = "Backspace",
-                                        tint = textCol,
+                                        tint = capText,
                                         modifier = Modifier.size(iconSize)
                                     )
                                     com.magway.keyboard.keyboard.KeyType.LANGUAGE_SWITCH -> Icon(
                                         imageVector = Icons.Rounded.Language,
                                         contentDescription = "Globe",
-                                        tint = textCol,
+                                        tint = capText,
                                         modifier = Modifier.size(iconSize)
                                     )
                                     com.magway.keyboard.keyboard.KeyType.ENTER -> Icon(
@@ -1148,7 +1197,7 @@ fun MiniKeyboardPreview(
                                     )
                                     com.magway.keyboard.keyboard.KeyType.SPACE -> Text(
                                         text = "မြန်မာ",
-                                        color = textCol.copy(alpha = 0.88f),
+                                        color = capText.copy(alpha = 0.88f),
                                         fontSize = smallLabelSize,
                                         fontWeight = keyWeight,
                                         fontFamily = NotoMyanmarFontFamily,
@@ -1157,28 +1206,37 @@ fun MiniKeyboardPreview(
                                     )
                                     com.magway.keyboard.keyboard.KeyType.MODE_SWITCH -> Text(
                                         text = key.label,
-                                        color = textCol,
+                                        color = capText,
                                         fontSize = smallLabelSize,
                                         fontWeight = keyWeight,
                                         fontFamily = NotoMyanmarFontFamily,
                                         maxLines = 1,
                                         softWrap = false
                                     )
-                                    else -> Text(
+                                    else -> StyledKeyLabel(
                                         text = com.magway.keyboard.keyboard.KeyboardLayout.formatKeyDisplayLabel(key.label),
-                                        color = textCol,
+                                        color = capText,
                                         fontSize = mmFontSize,
                                         lineHeight = (mmFontSize.value + 3f).sp,
                                         fontWeight = keyWeight,
                                         fontFamily = NotoMyanmarFontFamily,
-                                        maxLines = 1,
-                                        softWrap = false
+                                        textEffect = theme.textEffect,
+                                        isMiniPreview = true
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
+            if (theme.decorations.any { it.layer == DecorationLayer.OVER_KEYS }) {
+                ThemeDecorationsOverlay(
+                    decorations = theme.decorations,
+                    layer = DecorationLayer.OVER_KEYS,
+                    isMiniPreview = true,
+                    baseStickerSizeDp = 24.dp,
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
         return
@@ -1503,7 +1561,13 @@ private enum class PreviewLayoutTab(val label: String) {
 @Composable
 fun InteractiveKeyboardPreview(
     theme: KeyboardTheme,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    editableDecorations: Boolean = false,
+    selectedDecorationId: String? = null,
+    onSelectDecoration: ((String) -> Unit)? = null,
+    onMoveDecoration: ((String, Float, Float) -> Unit)? = null,
+    panBackgroundMode: Boolean = false,
+    onPanBackground: ((Float, Float) -> Unit)? = null
 ) {
     var typedText by remember { mutableStateOf("မင်္ဂလာပါ မကွေး ") }
     var activeTab by remember { mutableStateOf(PreviewLayoutTab.MYANMAR) }
@@ -1601,11 +1665,24 @@ fun InteractiveKeyboardPreview(
             }
         }
 
+        val context = androidx.compose.ui.platform.LocalContext.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .border(1.dp, Color(theme.keyBorderColor), RoundedCornerShape(16.dp))
+                .then(
+                    if (panBackgroundMode && onPanBackground != null) {
+                        Modifier.pointerInput(theme.backgroundAdjustments.offsetX, theme.backgroundAdjustments.offsetY) {
+                            detectDragGestures { change, dragAmount ->
+                                change.consume()
+                                val dx = dragAmount.x / size.width.coerceAtLeast(1) * 1.4f
+                                val dy = dragAmount.y / size.height.coerceAtLeast(1) * 1.4f
+                                onPanBackground(dx, dy)
+                            }
+                        }
+                    } else Modifier
+                )
         ) {
             KeyboardBackdropSurface(
                 theme = theme,
@@ -1792,113 +1869,184 @@ fun InteractiveKeyboardPreview(
                                     label = "preview_key_scale"
                                 )
                                 val isEnter = key.type == com.magway.keyboard.keyboard.KeyType.ENTER
-                                val isAction = key.type != com.magway.keyboard.keyboard.KeyType.CHARACTER && key.type != com.magway.keyboard.keyboard.KeyType.SPACE
-                                val bg = when {
+                                val isSpace = key.type == com.magway.keyboard.keyboard.KeyType.SPACE
+                                val isAction = key.type != com.magway.keyboard.keyboard.KeyType.CHARACTER && !isSpace
+                                val ov = resolveKeyOverrideFor(theme.perKeyOverrides, key.type.name, key.label)
+                                val effAlpha = if (theme.keyBgBlendMode && !isEnter && !isSpace && ov?.backgroundColor == null) {
+                                    theme.keyOpacity.coerceIn(0.22f, 0.72f)
+                                } else theme.keyOpacity
+                                val bgTop = when {
+                                    ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                    isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
                                     isEnter -> accentCol
                                     isPressed -> Color(theme.pressedKeyColor).copy(alpha = 0.60f)
                                     key.type == com.magway.keyboard.keyboard.KeyType.SHIFT && shifted -> accentCol.copy(alpha = 0.35f)
-                                    isAction -> Color(theme.specialKeyColor).copy(alpha = theme.keyOpacity)
-                                    else -> Color(theme.keyColor).copy(alpha = theme.keyOpacity)
+                                    isAction -> Color(theme.specialKeyColor).copy(alpha = effAlpha)
+                                    else -> Color(theme.keyColor).copy(alpha = effAlpha)
                                 }
-                                val isLightPreviewKey = Color(theme.keyColor).luminance() > 0.55f
+                                val bgBot = when {
+                                    ov?.secondaryColor != null -> Color(ov.secondaryColor)
+                                    ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                    isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
+                                    isEnter -> Color(red = accentCol.red * 0.78f, green = accentCol.green * 0.78f, blue = accentCol.blue * 0.85f, alpha = 1f)
+                                    isPressed -> bgTop
+                                    isAction -> Color(theme.specialKeyColor).copy(alpha = (effAlpha - 0.05f).coerceAtLeast(0.22f))
+                                    else -> Color(theme.keySecondaryColor).copy(alpha = effAlpha)
+                                }
+                                val keyLabelCol = when {
+                                    ov?.textColor != null -> Color(ov.textColor)
+                                    isEnter -> Color.White
+                                    else -> textCol
+                                }
+                                val isLightPreviewKey = bgTop.luminance() > 0.55f
+                                val resolvedBorder = Color(ov?.borderColor ?: theme.keyBorderColor)
                                 val previewLipColor = when {
-                                    isPressed -> Color.Transparent
+                                    isPressed || theme.keyDepth3dDp <= 0.1f -> Color.Transparent
                                     isEnter -> Color(
-                                        red = (accentCol.red * 0.72f).coerceIn(0f, 1f),
-                                        green = (accentCol.green * 0.72f).coerceIn(0f, 1f),
-                                        blue = (accentCol.blue * 0.78f).coerceIn(0f, 1f),
+                                        red = (bgTop.red * 0.70f).coerceIn(0f, 1f),
+                                        green = (bgTop.green * 0.70f).coerceIn(0f, 1f),
+                                        blue = (bgTop.blue * 0.76f).coerceIn(0f, 1f),
                                         alpha = 1f
                                     )
+                                    ov?.borderColor != null -> resolvedBorder.copy(alpha = 0.72f)
                                     isLightPreviewKey -> Color(0xFF94A3B8).copy(alpha = 0.45f)
-                                    else -> Color.Black.copy(alpha = 0.42f)
+                                    else -> Color.Black.copy(alpha = 0.44f)
                                 }
-                                val previewLipDp = if (isPressed) 0.dp else 2.2.dp
+                                val previewLipDp = if (isPressed) 0.dp else (theme.keyDepth3dDp * 0.72f).coerceIn(0f, 4.2f).dp
                                 val keyShape = resolveKeyShape(
                                     style = theme.keyShape,
-                                    cornerRadiusDp = theme.cornerRadiusDp,
-                                    isSpaceKey = key.type == com.magway.keyboard.keyboard.KeyType.SPACE
+                                    cornerRadiusDp = ov?.cornerRadiusDp ?: theme.cornerRadiusDp,
+                                    isSpaceKey = isSpace
                                 )
+                                val keyBgFile = remember(ov?.backgroundImagePath, theme.keyBackgroundImagePath) {
+                                    (ov?.backgroundImagePath ?: theme.keyBackgroundImagePath)
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { java.io.File(it) }
+                                        ?.takeIf { it.exists() }
+                                }
+                                val effGloss = ov?.glossIntensity ?: theme.keyGlossIntensity
                                 Box(
                                     modifier = Modifier
                                         .weight(key.weight)
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            scaleX = scale
-                                            scaleY = scale
+                                            scaleX = scale * theme.keyWidthScale.coerceIn(0.84f, 1.06f)
+                                            scaleY = scale * theme.keyHeightScale.coerceIn(0.80f, 1.06f)
                                             translationY = if (isPressed) 2f else 0f
                                         }
                                         .clip(keyShape)
                                         .background(previewLipColor)
                                         .padding(bottom = previewLipDp)
                                         .clip(keyShape)
-                                        .background(bg)
+                                        .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
                                         .border(
-                                            theme.keyBorderWidthDp.coerceAtLeast(0.5f).dp,
-                                            if (isPressed) accentCol else if (isLightPreviewKey && !isEnter) Color.White.copy(alpha = 0.88f) else Color(theme.keyBorderColor),
+                                            (ov?.borderWidthDp ?: theme.keyBorderWidthDp).coerceAtLeast(0.5f).dp,
+                                            when {
+                                                isPressed -> accentCol
+                                                ov?.borderColor != null -> resolvedBorder
+                                                isLightPreviewKey && !isEnter -> Color.White.copy(alpha = 0.88f)
+                                                else -> resolvedBorder
+                                            },
                                             keyShape
                                         )
-                                        .pointerInput(key, mode, shifted) {
-                                            detectTapGestures(
-                                                onPress = {
-                                                    isPressed = true
-                                                    val ok = tryAwaitRelease()
-                                                    isPressed = false
-                                                    if (ok) {
-                                                        when (key.type) {
-                                                            com.magway.keyboard.keyboard.KeyType.SHIFT -> shifted = !shifted
-                                                            com.magway.keyboard.keyboard.KeyType.MODE_SWITCH -> {
-                                                                activeTab = if (activeTab == PreviewLayoutTab.SYMBOLS) lastScriptTab else PreviewLayoutTab.SYMBOLS
-                                                                shifted = false
-                                                            }
-                                                            com.magway.keyboard.keyboard.KeyType.LANGUAGE_SWITCH -> {
-                                                                val next = if (lastScriptTab == PreviewLayoutTab.ENGLISH) PreviewLayoutTab.MYANMAR else PreviewLayoutTab.ENGLISH
-                                                                lastScriptTab = next
-                                                                activeTab = next
-                                                                shifted = false
-                                                            }
-                                                            com.magway.keyboard.keyboard.KeyType.BACKSPACE -> {
-                                                                if (typedText.isNotEmpty()) {
-                                                                    val del = com.magway.keyboard.engine.BackspaceHandler.computeDeleteLength(typedText)
-                                                                    typedText = typedText.dropLast(del.coerceAtLeast(1))
+                                        .then(
+                                            if (!panBackgroundMode) {
+                                                Modifier.pointerInput(key, mode, shifted) {
+                                                    detectTapGestures(
+                                                        onPress = {
+                                                            isPressed = true
+                                                            val ok = tryAwaitRelease()
+                                                            isPressed = false
+                                                            if (ok) {
+                                                                when (key.type) {
+                                                                    com.magway.keyboard.keyboard.KeyType.SHIFT -> shifted = !shifted
+                                                                    com.magway.keyboard.keyboard.KeyType.MODE_SWITCH -> {
+                                                                        activeTab = if (activeTab == PreviewLayoutTab.SYMBOLS) lastScriptTab else PreviewLayoutTab.SYMBOLS
+                                                                        shifted = false
+                                                                    }
+                                                                    com.magway.keyboard.keyboard.KeyType.LANGUAGE_SWITCH -> {
+                                                                        val next = if (lastScriptTab == PreviewLayoutTab.ENGLISH) PreviewLayoutTab.MYANMAR else PreviewLayoutTab.ENGLISH
+                                                                        lastScriptTab = next
+                                                                        activeTab = next
+                                                                        shifted = false
+                                                                    }
+                                                                    com.magway.keyboard.keyboard.KeyType.BACKSPACE -> {
+                                                                        if (typedText.isNotEmpty()) {
+                                                                            val del = com.magway.keyboard.engine.BackspaceHandler.computeDeleteLength(typedText)
+                                                                            typedText = typedText.dropLast(del.coerceAtLeast(1))
+                                                                        }
+                                                                    }
+                                                                    com.magway.keyboard.keyboard.KeyType.ENTER -> typedText += "\n"
+                                                                    com.magway.keyboard.keyboard.KeyType.SPACE -> typedText += " "
+                                                                    com.magway.keyboard.keyboard.KeyType.CHARACTER -> {
+                                                                        if (activeTab == PreviewLayoutTab.MYANMAR) {
+                                                                            val res = com.magway.keyboard.engine.UnicodeComposer.compose(typedText, key.output, false)
+                                                                            val trimmed = if (res.deleteBeforeCursor > 0) typedText.dropLast(res.deleteBeforeCursor.coerceAtMost(typedText.length)) else typedText
+                                                                            typedText = trimmed + res.commitText
+                                                                        } else {
+                                                                            typedText += key.output
+                                                                        }
+                                                                        if (shifted) shifted = false
+                                                                    }
+                                                                    else -> Unit
                                                                 }
                                                             }
-                                                            com.magway.keyboard.keyboard.KeyType.ENTER -> typedText += "\n"
-                                                            com.magway.keyboard.keyboard.KeyType.SPACE -> typedText += " "
-                                                            com.magway.keyboard.keyboard.KeyType.CHARACTER -> {
-                                                                if (activeTab == PreviewLayoutTab.MYANMAR) {
-                                                                    val res = com.magway.keyboard.engine.UnicodeComposer.compose(typedText, key.output, false)
-                                                                    val trimmed = if (res.deleteBeforeCursor > 0) typedText.dropLast(res.deleteBeforeCursor.coerceAtMost(typedText.length)) else typedText
-                                                                    typedText = trimmed + res.commitText
-                                                                } else {
-                                                                    typedText += key.output
-                                                                }
-                                                                if (shifted) shifted = false
-                                                            }
-                                                            else -> Unit
                                                         }
-                                                    }
+                                                    )
                                                 }
-                                            )
-                                        },
+                                            } else Modifier
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
+                                    if (keyBgFile != null) {
+                                        val req = remember(keyBgFile) {
+                                            coil.request.ImageRequest.Builder(context)
+                                                .data(keyBgFile)
+                                                .size(200, 200)
+                                                .allowRgb565(false)
+                                                .crossfade(false)
+                                                .build()
+                                        }
+                                        coil.compose.AsyncImage(
+                                            model = req,
+                                            contentDescription = null,
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                            modifier = Modifier.matchParentSize()
+                                        )
+                                    }
+                                    if (effGloss > 0.02f && !isPressed) {
+                                        KeycapGlossOverlay(intensity = effGloss, modifier = Modifier.matchParentSize())
+                                    }
+                                    if (isSpace && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
+                                        ThemeDecorationsOverlay(
+                                            decorations = theme.decorations,
+                                            layer = DecorationLayer.SPACEBAR,
+                                            editable = editableDecorations,
+                                            selectedDecorationId = selectedDecorationId,
+                                            onSelectDecoration = onSelectDecoration,
+                                            onMoveDecoration = onMoveDecoration,
+                                            isMiniPreview = false,
+                                            baseStickerSizeDp = 24.dp,
+                                            modifier = Modifier.matchParentSize()
+                                        )
+                                    }
                                     when (key.type) {
                                         com.magway.keyboard.keyboard.KeyType.SHIFT -> Icon(
                                             imageVector = Icons.Rounded.KeyboardCapslock,
                                             contentDescription = "Shift",
-                                            tint = textCol,
+                                            tint = keyLabelCol,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         com.magway.keyboard.keyboard.KeyType.BACKSPACE -> Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.Backspace,
                                             contentDescription = "Backspace",
-                                            tint = textCol,
+                                            tint = keyLabelCol,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         com.magway.keyboard.keyboard.KeyType.LANGUAGE_SWITCH -> Icon(
                                             imageVector = Icons.Rounded.Language,
                                             contentDescription = "Language",
-                                            tint = textCol,
+                                            tint = keyLabelCol,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         com.magway.keyboard.keyboard.KeyType.ENTER -> Icon(
@@ -1908,24 +2056,23 @@ fun InteractiveKeyboardPreview(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         else -> {
-                                            val display = if (key.type == com.magway.keyboard.keyboard.KeyType.SPACE) {
+                                            val display = if (isSpace) {
                                                 if (activeTab == PreviewLayoutTab.ENGLISH) "English (US)" else "မြန်မာ"
                                             } else {
                                                 com.magway.keyboard.keyboard.KeyboardLayout.formatKeyDisplayLabel(key.label)
                                             }
-                                            Text(
+                                            StyledKeyLabel(
                                                 text = display,
-                                                color = if (isEnter) Color.White else textCol,
+                                                color = keyLabelCol,
                                                 fontSize = when {
-                                                    key.type == com.magway.keyboard.keyboard.KeyType.SPACE -> 10.sp
+                                                    isSpace -> 10.sp
                                                     key.type == com.magway.keyboard.keyboard.KeyType.MODE_SWITCH -> 9.5.sp
-                                                    else -> 12.sp
+                                                    else -> (theme.fontSizeSp * 0.64f).coerceIn(10f, 15.5f).sp
                                                 },
                                                 lineHeight = 16.sp,
                                                 fontWeight = keyFontWeight,
                                                 fontFamily = NotoMyanmarFontFamily,
-                                                maxLines = 1,
-                                                softWrap = false
+                                                textEffect = theme.textEffect
                                             )
                                         }
                                     }
@@ -1934,6 +2081,20 @@ fun InteractiveKeyboardPreview(
                         }
                     }
                 }
+            }
+
+            if (theme.decorations.any { it.layer == DecorationLayer.OVER_KEYS }) {
+                ThemeDecorationsOverlay(
+                    decorations = theme.decorations,
+                    layer = DecorationLayer.OVER_KEYS,
+                    editable = editableDecorations,
+                    selectedDecorationId = selectedDecorationId,
+                    onSelectDecoration = onSelectDecoration,
+                    onMoveDecoration = onMoveDecoration,
+                    isMiniPreview = false,
+                    baseStickerSizeDp = 28.dp,
+                    modifier = Modifier.matchParentSize()
+                )
             }
         }
     }

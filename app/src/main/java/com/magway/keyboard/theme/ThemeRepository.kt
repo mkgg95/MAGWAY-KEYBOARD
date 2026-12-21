@@ -72,9 +72,11 @@ class ThemeRepository(
             val extras = extrasMap[base.id]
             if (extras != null) {
                 base.copy(
+                    backgroundDrawableName = extras.backgroundDrawableName,
                     backgroundBlurDp = extras.backgroundBlurDp,
                     backgroundDimAlpha = extras.backgroundDimAlpha,
                     backgroundCropCenter = extras.backgroundCropCenter,
+                    backgroundAdjustments = extras.backgroundAdjustments,
                     keySecondaryColor = extras.keySecondaryColor ?: base.keyColor,
                     keyBorderColor = extras.keyBorderColor,
                     keyBorderWidthDp = extras.keyBorderWidthDp,
@@ -85,7 +87,17 @@ class ThemeRepository(
                     keyShape = extras.keyShape,
                     fontWeight = extras.fontWeight,
                     backdropStyle = extras.backdropStyle,
-                    pressAnimation = extras.pressAnimation
+                    pressAnimation = extras.pressAnimation,
+                    keyWidthScale = extras.keyWidthScale,
+                    keyHeightScale = extras.keyHeightScale,
+                    keyDepth3dDp = extras.keyDepth3dDp,
+                    keyGlossIntensity = extras.keyGlossIntensity,
+                    keyBackgroundImagePath = extras.keyBackgroundImagePath,
+                    keyBgBlendMode = extras.keyBgBlendMode,
+                    spacebarBgColor = extras.spacebarBgColor,
+                    perKeyOverrides = extras.perKeyOverrides,
+                    decorations = extras.decorations,
+                    textEffect = extras.textEffect
                 )
             } else {
                 base
@@ -107,12 +119,13 @@ class ThemeRepository(
         val baseTheme = customList.firstOrNull { it.id == settings.selectedThemeId }
             ?: ThemePresets.findById(settings.selectedThemeId)
         val opacity = settings.keyboardOpacityOverride
+        val isCustomizedTheme = !baseTheme.isBuiltIn || baseTheme.backgroundDrawableName != null
         val themed = baseTheme.copy(
             keyboardHeightDp = settings.keyboardHeightDp,
             keySizeScale = settings.keySizeScale,
-            fontSizeSp = settings.fontSizeSp,
-            cornerRadiusDp = settings.keyCornerRadiusDp,
-            keySpacingDp = settings.keySpacingDp,
+            fontSizeSp = if (isCustomizedTheme) baseTheme.fontSizeSp else settings.fontSizeSp,
+            cornerRadiusDp = if (isCustomizedTheme) baseTheme.cornerRadiusDp else settings.keyCornerRadiusDp,
+            keySpacingDp = if (isCustomizedTheme) baseTheme.keySpacingDp else settings.keySpacingDp,
             shadowIntensity = if (settings.keyShadowEnabled) baseTheme.shadowIntensity.coerceAtLeast(0.35f) else 0f,
             backgroundOpacity = opacity ?: baseTheme.backgroundOpacity,
             keyOpacity = if (opacity != null) (opacity * 0.94f).coerceIn(0.35f, 1f) else baseTheme.keyOpacity,
@@ -122,6 +135,8 @@ class ThemeRepository(
             themed.copy(
                 isGlassEnabled = false,
                 shadowIntensity = 0f,
+                keyDepth3dDp = 0f,
+                keyGlossIntensity = 0f,
                 backgroundBlurDp = 0f,
                 pressAnimation = KeyPressAnimationStyle.NONE
             )
@@ -180,9 +195,18 @@ class ThemeRepository(
     suspend fun clearThemeCache(): Long = withContext(Dispatchers.IO) {
         val settings = settingsRepository.settingsFlow.first()
         val activeId = settings.selectedThemeId
-        val activePhotoPaths = customThemesFlow.first()
-            .mapNotNull { it.backgroundPhotoPath }
-            .toSet()
+        val activeMediaPaths = buildSet {
+            customThemesFlow.first().forEach { theme ->
+                theme.backgroundPhotoPath?.let { add(it) }
+                theme.keyBackgroundImagePath?.let { add(it) }
+                theme.perKeyOverrides.values.forEach { ov ->
+                    ov.backgroundImagePath?.let { add(it) }
+                }
+                theme.decorations.forEach { dec ->
+                    dec.imagePath?.let { add(it) }
+                }
+            }
+        }
 
         var freed = 0L
         packsDir.listFiles().orEmpty().forEach { f ->
@@ -192,7 +216,7 @@ class ThemeRepository(
             }
         }
         photosDir.listFiles().orEmpty().forEach { f ->
-            if (f.isFile && !activePhotoPaths.contains(f.absolutePath)) {
+            if (f.isFile && !activeMediaPaths.contains(f.absolutePath)) {
                 val len = f.length()
                 if (f.delete()) freed += len
             }
@@ -223,9 +247,11 @@ class ThemeRepository(
         settingsRepository.saveCustomThemeExtras(
             id,
             ThemeStudioExtras(
+                backgroundDrawableName = toSave.backgroundDrawableName,
                 backgroundBlurDp = toSave.backgroundBlurDp,
                 backgroundDimAlpha = toSave.backgroundDimAlpha,
                 backgroundCropCenter = toSave.backgroundCropCenter,
+                backgroundAdjustments = toSave.backgroundAdjustments.normalized(),
                 keySecondaryColor = toSave.keySecondaryColor,
                 keyBorderColor = toSave.keyBorderColor,
                 keyBorderWidthDp = toSave.keyBorderWidthDp,
@@ -236,7 +262,17 @@ class ThemeRepository(
                 keyShape = toSave.keyShape,
                 fontWeight = toSave.fontWeight,
                 backdropStyle = toSave.backdropStyle,
-                pressAnimation = toSave.pressAnimation
+                pressAnimation = toSave.pressAnimation,
+                keyWidthScale = toSave.keyWidthScale,
+                keyHeightScale = toSave.keyHeightScale,
+                keyDepth3dDp = toSave.keyDepth3dDp,
+                keyGlossIntensity = toSave.keyGlossIntensity,
+                keyBackgroundImagePath = toSave.keyBackgroundImagePath,
+                keyBgBlendMode = toSave.keyBgBlendMode,
+                spacebarBgColor = toSave.spacebarBgColor,
+                perKeyOverrides = toSave.perKeyOverrides,
+                decorations = toSave.decorations,
+                textEffect = toSave.textEffect.normalized()
             )
         )
         refreshStorageSummary()
@@ -245,8 +281,16 @@ class ThemeRepository(
 
     suspend fun duplicateTheme(source: KeyboardTheme): KeyboardTheme {
         val copyName = "${source.name} Copy"
-        val copiedPhotoPath = source.backgroundPhotoPath?.let { path ->
-            copyPhotoFile(path)
+        val copiedPhotoPath = source.backgroundPhotoPath?.let { path -> copyPhotoFile(path, "bg_dup") }
+        val copiedKeyBgPath = source.keyBackgroundImagePath?.let { path -> copyPhotoFile(path, "key_dup") }
+        val copiedDecorations = source.decorations.map { dec ->
+            dec.copy(
+                id = "dec_${UUID.randomUUID().toString().take(8)}",
+                imagePath = dec.imagePath?.let { p -> copyPhotoFile(p, "stk_dup", isPng = true) }
+            )
+        }
+        val copiedOverrides = source.perKeyOverrides.mapValues { (_, ov) ->
+            ov.copy(backgroundImagePath = ov.backgroundImagePath?.let { p -> copyPhotoFile(p, "keyov_dup") })
         }
         return saveCustomTheme(
             source.copy(
@@ -255,7 +299,10 @@ class ThemeRepository(
                 name = copyName,
                 nameMy = copyName,
                 category = ThemeCategory.CUSTOM,
-                backgroundPhotoPath = copiedPhotoPath
+                backgroundPhotoPath = copiedPhotoPath,
+                keyBackgroundImagePath = copiedKeyBgPath,
+                decorations = copiedDecorations,
+                perKeyOverrides = copiedOverrides
             )
         )
     }
@@ -267,10 +314,26 @@ class ThemeRepository(
         }
     }
 
-    suspend fun deleteCustomTheme(id: String, fallbackThemeId: String = ThemePresets.all.first().id) {
-        val existing = customThemeDao.getThemeById(id)
-        existing?.backgroundPhotoPath?.let { path ->
-            runCatching { File(path).delete() }
+    suspend fun deleteCustomTheme(id: String, fallbackThemeId: String = ThemePresets.findById("minimal_white").id) {
+        val existingList = customThemesFlow.first()
+        val toDelete = existingList.firstOrNull { it.id == id }
+        val stillUsedPaths = buildSet {
+            existingList.filter { it.id != id }.forEach { t ->
+                t.backgroundPhotoPath?.let { add(it) }
+                t.keyBackgroundImagePath?.let { add(it) }
+                t.perKeyOverrides.values.forEach { it.backgroundImagePath?.let { p -> add(p) } }
+                t.decorations.forEach { it.imagePath?.let { p -> add(p) } }
+            }
+        }
+        toDelete?.let { t ->
+            listOfNotNull(t.backgroundPhotoPath, t.keyBackgroundImagePath)
+                .plus(t.perKeyOverrides.values.mapNotNull { it.backgroundImagePath })
+                .plus(t.decorations.mapNotNull { it.imagePath })
+                .forEach { path ->
+                    if (!stillUsedPaths.contains(path)) {
+                        runCatching { File(path).delete() }
+                    }
+                }
         }
         customThemeDao.deleteThemeById(id)
         settingsRepository.removeCustomThemeExtras(id)
@@ -281,15 +344,17 @@ class ThemeRepository(
     fun exportSingleThemeJson(theme: KeyboardTheme): String {
         val root = JSONObject().apply {
             put("type", "magway_theme")
-            put("formatVersion", 3)
+            put("formatVersion", 4)
             put("id", theme.id)
             put("name", theme.name)
             put("nameMy", theme.nameMy)
             put("backgroundColor", theme.backgroundColor)
             put("backgroundSecondaryColor", theme.backgroundSecondaryColor)
+            theme.backgroundDrawableName?.takeIf { it.isNotBlank() }?.let { put("backgroundDrawableName", it) }
             put("backgroundBlurDp", theme.backgroundBlurDp.toDouble())
             put("backgroundDimAlpha", theme.backgroundDimAlpha.toDouble())
             put("backgroundCropCenter", theme.backgroundCropCenter)
+            put("backgroundAdjustments", theme.backgroundAdjustments.toJson())
             put("keyColor", theme.keyColor)
             put("keySecondaryColor", theme.keySecondaryColor)
             put("keyBorderColor", theme.keyBorderColor)
@@ -309,6 +374,19 @@ class ThemeRepository(
             put("keyOpacity", theme.keyOpacity.toDouble())
             put("cornerRadiusDp", theme.cornerRadiusDp.toDouble())
             put("keySizeScale", theme.keySizeScale.toDouble())
+            put("keyWidthScale", theme.keyWidthScale.toDouble())
+            put("keyHeightScale", theme.keyHeightScale.toDouble())
+            put("keyDepth3dDp", theme.keyDepth3dDp.toDouble())
+            put("keyGlossIntensity", theme.keyGlossIntensity.toDouble())
+            put("keyBgBlendMode", theme.keyBgBlendMode)
+            theme.spacebarBgColor?.let { put("spacebarBgColor", it) }
+            if (theme.perKeyOverrides.isNotEmpty()) {
+                put("perKeyOverrides", KeyDesignOverride.mapToJson(theme.perKeyOverrides))
+            }
+            if (theme.decorations.isNotEmpty()) {
+                put("decorations", ThemeDecoration.listToJson(theme.decorations))
+            }
+            put("textEffect", theme.textEffect.toJson())
             put("keyboardHeightDp", theme.keyboardHeightDp.toDouble())
             put("fontSizeSp", theme.fontSizeSp.toDouble())
             put("shadowIntensity", theme.shadowIntensity.toDouble())
@@ -350,9 +428,11 @@ class ThemeRepository(
                 backgroundColor = o.optLong("backgroundColor", 0xFF0B1220),
                 backgroundSecondaryColor = o.optLong("backgroundSecondaryColor", 0xFF172542),
                 backgroundPhotoPath = photoPath,
+                backgroundDrawableName = o.optString("backgroundDrawableName", "").takeIf { it.isNotBlank() },
                 backgroundBlurDp = o.optDouble("backgroundBlurDp", 0.0).toFloat(),
                 backgroundDimAlpha = o.optDouble("backgroundDimAlpha", 0.35).toFloat(),
                 backgroundCropCenter = o.optBoolean("backgroundCropCenter", true),
+                backgroundAdjustments = BackgroundAdjustments.fromJson(o.optJSONObject("backgroundAdjustments")),
                 keyColor = o.optLong("keyColor", 0xFF1E2D4A),
                 keySecondaryColor = o.optLong("keySecondaryColor", o.optLong("keyColor", 0xFF1E2D4A)),
                 keyBorderColor = o.optLong("keyBorderColor", 0x26FFFFFF),
@@ -372,6 +452,15 @@ class ThemeRepository(
                 keyOpacity = o.optDouble("keyOpacity", 0.86).toFloat(),
                 cornerRadiusDp = o.optDouble("cornerRadiusDp", 12.0).toFloat(),
                 keySizeScale = o.optDouble("keySizeScale", 1.0).toFloat(),
+                keyWidthScale = o.optDouble("keyWidthScale", 1.0).toFloat().coerceIn(0.82f, 1.08f),
+                keyHeightScale = o.optDouble("keyHeightScale", 1.0).toFloat().coerceIn(0.78f, 1.08f),
+                keyDepth3dDp = o.optDouble("keyDepth3dDp", 2.6).toFloat().coerceIn(0f, 6f),
+                keyGlossIntensity = o.optDouble("keyGlossIntensity", 0.18).toFloat().coerceIn(0f, 1f),
+                keyBgBlendMode = o.optBoolean("keyBgBlendMode", false),
+                spacebarBgColor = if (o.has("spacebarBgColor")) o.optLong("spacebarBgColor") else null,
+                perKeyOverrides = KeyDesignOverride.mapFromJson(o.optJSONObject("perKeyOverrides")),
+                decorations = ThemeDecoration.listFromJson(o.optJSONArray("decorations")),
+                textEffect = TextEffectConfig.fromJson(o.optJSONObject("textEffect")),
                 keyboardHeightDp = o.optDouble("keyboardHeightDp", 258.0).toFloat(),
                 fontSizeSp = o.optDouble("fontSizeSp", 19.0).toFloat(),
                 shadowIntensity = o.optDouble("shadowIntensity", 0.45).toFloat(),
@@ -382,9 +471,24 @@ class ThemeRepository(
         }
     }
 
-    suspend fun importBackgroundPhoto(uri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun importBackgroundPhoto(uri: Uri): String? =
+        importCompressedImage(uri, prefix = "bg", maxSizePx = 1024, preserveAlpha = false)
+
+    suspend fun importKeyBackgroundImage(uri: Uri): String? =
+        importCompressedImage(uri, prefix = "key", maxSizePx = 512, preserveAlpha = true)
+
+    suspend fun importStickerPhoto(uri: Uri): String? =
+        importCompressedImage(uri, prefix = "stk", maxSizePx = 384, preserveAlpha = true)
+
+    private suspend fun importCompressedImage(
+        uri: Uri,
+        prefix: String,
+        maxSizePx: Int,
+        preserveAlpha: Boolean
+    ): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val outFile = File(photosDir, "bg_${System.currentTimeMillis()}.jpg")
+            val ext = if (preserveAlpha) "png" else "jpg"
+            val outFile = File(photosDir, "${prefix}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(4)}.$ext")
 
             val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -392,28 +496,36 @@ class ThemeRepository(
             }
             val maxDim = maxOf(boundsOptions.outWidth, boundsOptions.outHeight).coerceAtLeast(1)
             var sampleSize = 1
-            while (maxDim / sampleSize > 1024) {
+            while (maxDim / sampleSize > maxSizePx) {
                 sampleSize *= 2
             }
 
-            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = if (preserveAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            }
             val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return@runCatching null
 
             FileOutputStream(outFile).use { fos ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
+                if (preserveAlpha) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 92, fos)
+                } else {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, fos)
+                }
             }
             bitmap.recycle()
             outFile.absolutePath
         }.getOrNull()
     }
 
-    private suspend fun copyPhotoFile(sourcePath: String): String? = withContext(Dispatchers.IO) {
+    private suspend fun copyPhotoFile(sourcePath: String, prefix: String = "bg_dup", isPng: Boolean = false): String? = withContext(Dispatchers.IO) {
         runCatching {
             val src = File(sourcePath)
             if (!src.exists()) return@runCatching null
-            val dst = File(photosDir, "bg_dup_${System.currentTimeMillis()}.jpg")
+            val ext = if (isPng || sourcePath.endsWith(".png", ignoreCase = true)) "png" else "jpg"
+            val dst = File(photosDir, "${prefix}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(4)}.$ext")
             src.copyTo(dst, overwrite = true)
             dst.absolutePath
         }.getOrNull()

@@ -174,12 +174,15 @@ fun ThemeGalleryScreen(
             ?: allThemes.first()
     }
 
-    val popularSectionThemes = remember(allThemes) {
-        allThemes.filter { it.isBuiltIn && it.isPopular }.take(2)
+    val signatureThemeIds = remember {
+        setOf("japanese_ocean", "pink_cute_ribbon", "kuromi_inspired_cute", "pink_3d_gloss")
     }
-    val natureSectionThemes = remember(allThemes) {
-        allThemes.filter { it.isBuiltIn && it.category == ThemeCategory.NATURE_CALM }.take(2)
+    val signatureSectionThemes = remember(allThemes, signatureThemeIds) {
+        val byId = allThemes.filter { it.isBuiltIn }.associateBy { it.id }
+        listOf("japanese_ocean", "pink_cute_ribbon", "kuromi_inspired_cute", "pink_3d_gloss")
+            .mapNotNull { byId[it] }
     }
+    val showSpotlight = selectedCategory == ThemeCategory.ALL && searchQuery.isBlank() && signatureSectionThemes.isNotEmpty()
 
     val filteredThemes = remember(allThemes, selectedCategory, favoriteThemeIds, recentThemeIds, searchQuery) {
         val catFiltered = allThemes.filter { theme ->
@@ -199,7 +202,9 @@ fun ThemeGalleryScreen(
     }
 
     val customThemes = filteredThemes.filter { !it.isBuiltIn }
-    val storeThemes = filteredThemes.filter { it.isBuiltIn }
+    val storeThemes = filteredThemes.filter {
+        it.isBuiltIn && (!showSpotlight || it.id !in signatureThemeIds)
+    }
     val totalStorageUsed = storageSummary.totalCacheBytes + storageSummary.totalPhotoBytes
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -507,66 +512,40 @@ fun ThemeGalleryScreen(
                 }
             }
 
-            // 2. Popular Themes & Nature Themes spotlight rows (Screen 3) when viewing ALL without search
-            if (selectedCategory == ThemeCategory.ALL && searchQuery.isBlank()) {
-                if (popularSectionThemes.isNotEmpty()) {
-                    item {
-                        Column(
-                            modifier = Modifier.widthIn(max = 760.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StoreSectionHeader(
-                                title = if (strings.isEnglish) "Popular Themes" else "လူကြိုက်များ Theme များ",
-                                actionLabel = if (strings.isEnglish) "See All" else "အားလုံး",
-                                onSeeAll = { selectedCategory = ThemeCategory.POPULAR }
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                popularSectionThemes.forEach { theme ->
-                                    StoreThemeGridCard(
-                                        theme = theme,
-                                        isEnglish = strings.isEnglish,
-                                        isSelected = theme.id == activeThemeId,
-                                        onApply = { onApplyTheme(theme.id) },
-                                        onPreview = { previewTarget = theme },
-                                        modifier = Modifier.weight(1f),
-                                        applyTagSuffix = "_popular"
-                                    )
-                                }
-                            }
-                        }
+            // 2. Signature Collection 2x2 spotlight when viewing ALL without search (no duplicate cards below)
+            if (showSpotlight) {
+                item {
+                    Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                        StoreSectionHeader(
+                            title = if (strings.isEnglish) "Featured Collection" else "အထူးရွေးချယ် Theme များ",
+                            actionLabel = if (strings.isEnglish) "See Featured" else "အားလုံး",
+                            onSeeAll = { selectedCategory = ThemeCategory.FEATURED }
+                        )
                     }
                 }
-
-                if (natureSectionThemes.isNotEmpty()) {
-                    item {
-                        Column(
-                            modifier = Modifier.widthIn(max = 760.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            StoreSectionHeader(
-                                title = if (strings.isEnglish) "Nature Themes" else "သဘာဝ Theme များ",
-                                actionLabel = if (strings.isEnglish) "See All" else "အားလုံး",
-                                onSeeAll = { selectedCategory = ThemeCategory.NATURE_CALM }
+                items(
+                    items = signatureSectionThemes.chunked(gridColumns),
+                    key = { row -> "sig_${row.joinToString("_") { it.id }}" }
+                ) { rowThemes ->
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowThemes.forEach { theme ->
+                            StoreThemeGridCard(
+                                theme = theme,
+                                isEnglish = strings.isEnglish,
+                                isSelected = theme.id == activeThemeId,
+                                onApply = { onApplyTheme(theme.id) },
+                                onPreview = { previewTarget = theme },
+                                modifier = Modifier.weight(1f),
+                                applyTagSuffix = "_featured"
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                natureSectionThemes.forEach { theme ->
-                                    StoreThemeGridCard(
-                                        theme = theme,
-                                        isEnglish = strings.isEnglish,
-                                        isSelected = theme.id == activeThemeId,
-                                        onApply = { onApplyTheme(theme.id) },
-                                        onPreview = { previewTarget = theme },
-                                        modifier = Modifier.weight(1f),
-                                        applyTagSuffix = "_nature"
-                                    )
-                                }
-                            }
+                        }
+                        repeat(gridColumns - rowThemes.size) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -1153,488 +1132,23 @@ fun ThemeEditorScreen(
     onImportPhoto: (Uri, (String?) -> Unit) -> Unit,
     onSaveAndApply: (KeyboardTheme) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onImportSticker: (Uri, (String?) -> Unit) -> Unit = onImportPhoto,
+    onImportKeyImage: (Uri, (String?) -> Unit) -> Unit = onImportPhoto,
+    onSaveOnly: (KeyboardTheme, (KeyboardTheme) -> Unit) -> Unit = { theme, cb ->
+        onSaveAndApply(theme)
+        cb(theme)
+    }
 ) {
-    val strings = LocalAppStrings.current
-    val defaultDraft = remember(initialTheme.id) {
-        if (initialTheme.isBuiltIn) {
-            initialTheme.copy(
-                id = "",
-                isBuiltIn = false,
-                name = "My ${initialTheme.name}",
-                category = ThemeCategory.CUSTOM
-            )
-        } else {
-            initialTheme.copy(category = ThemeCategory.CUSTOM)
-        }
-    }
-    var draft by remember(initialTheme.id) { mutableStateOf(defaultDraft) }
-    var interactivePreview by remember { mutableStateOf(true) }
-
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            onImportPhoto(uri) { savedPath ->
-                if (savedPath != null) {
-                    draft = draft.copy(backgroundPhotoPath = savedPath)
-                }
-            }
-        }
-    }
-
-    val bgPalette = listOf(
-        0xFF0B1220, 0xFF000000, 0xFF0E1015, 0xFF140A26, 0xFF0A1E3A,
-        0xFF0F2922, 0xFF1E1B4B, 0xFF24090B, 0xFFFCE7F3, 0xFFF8FAFC
+    AdvancedThemeEditorStudio(
+        initialTheme = initialTheme,
+        onImportPhoto = onImportPhoto,
+        onImportSticker = onImportSticker,
+        onImportKeyImage = onImportKeyImage,
+        onSaveOnly = onSaveOnly,
+        onSaveAndApply = onSaveAndApply,
+        onBack = onBack,
+        modifier = modifier
     )
-    val keyPalette = listOf(
-        0xFF1E2D4A, 0xFF111111, 0xFF232834, 0xFF2D1654, 0xFF1B457A,
-        0xFF1C3B31, 0xFF361115, 0xFFFFFFFF, 0xFFFFF5FA, 0xFFE2E8F0
-    )
-    val borderPalette = listOf<Long>(
-        0x26FFFFFFL, 0x66BAE6FDL, 0xCC00F5D4L, 0x99FBBF24L, 0xFFF472B6L, 0xFF111827L
-    )
-    val textPalette = listOf(
-        0xFFF8FAFC, 0xFFFDE68A, 0xFF38BDF8, 0xFFC084FC,
-        0xFF0F172A, 0xFF500724, 0xFF10B981, 0xFF1E293B
-    )
-    val accentPalette = listOf(
-        0xFF1652F0, 0xFF38BDF8, 0xFFF59E0B, 0xFFC084FC,
-        0xFFEC4899, 0xFF10B981, 0xFFF43F5E, 0xFFD97706
-    )
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        item {
-            Column(modifier = Modifier.widthIn(max = 640.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.titleThemeEditor,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TertiaryTextButton(onClick = { interactivePreview = !interactivePreview }) {
-                            Text(if (interactivePreview) "Compact" else "Live Test")
-                        }
-                        TertiaryTextButton(onClick = { draft = defaultDraft }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reset")
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                if (interactivePreview) {
-                    InteractiveKeyboardPreview(theme = draft)
-                } else {
-                    MiniKeyboardPreview(theme = draft)
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.widthIn(max = 640.dp)) {
-                ProductSurfaceCard {
-                    OutlinedTextField(
-                        value = draft.name,
-                        onValueChange = { draft = draft.copy(name = it, nameMy = it) },
-                        label = { Text("Theme Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Secondary3DButton(
-                            onClick = {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (strings.isEnglish) "Pick Photo Background" else "ဓာတ်ပုံနောက်ခံ ရွေးရန်")
-                        }
-                        if (!draft.backgroundPhotoPath.isNullOrBlank()) {
-                            Secondary3DButton(
-                                onClick = { draft = draft.copy(backgroundPhotoPath = null) }
-                            ) {
-                                Text(if (strings.isEnglish) "Remove" else "ဖယ်မည်")
-                            }
-                        }
-                    }
-                    if (!draft.backgroundPhotoPath.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Center Crop Photo", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = draft.backgroundCropCenter,
-                                onCheckedChange = { draft = draft.copy(backgroundCropCenter = it) }
-                            )
-                        }
-                        ThemeSlider("Photo Blur", draft.backgroundBlurDp, 0f..16f, suffix = "dp") {
-                            draft = draft.copy(backgroundBlurDp = it)
-                        }
-                        ThemeSlider("Photo Dim Overlay", draft.backgroundDimAlpha, 0f..0.85f) {
-                            draft = draft.copy(backgroundDimAlpha = it)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.widthIn(max = 640.dp)) {
-                ProductSurfaceCard {
-                    Text(
-                        text = if (strings.isEnglish) "Backdrop Style & Key Animation" else "နောက်ခံ Effect နှင့် Animation",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ThemeBackdropStyle.entries.forEach { effect ->
-                            val selected = draft.backdropStyle == effect
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                                    .border(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { draft = draft.copy(backdropStyle = effect) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = effect.label(strings.isEnglish),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = if (strings.isEnglish) "Key Press Animation" else "ခလုတ်နှိပ် Animation",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        KeyPressAnimationStyle.entries.forEach { anim ->
-                            val selected = draft.pressAnimation == anim
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                                    .border(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { draft = draft.copy(pressAnimation = anim) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = anim.label(strings.isEnglish),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.widthIn(max = 640.dp)) {
-                ProductSurfaceCard {
-                    ColorSwatchRow("Background Color", bgPalette, draft.backgroundColor) { col ->
-                        draft = draft.copy(backgroundColor = col, backgroundSecondaryColor = col, toolbarColor = col)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("Toolbar Color", bgPalette, draft.toolbarColor) { col ->
-                        draft = draft.copy(toolbarColor = col)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("Key Color", keyPalette, draft.keyColor) { col ->
-                        draft = draft.copy(keyColor = col, keySecondaryColor = col)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("Key Border Color", borderPalette, draft.keyBorderColor) { col ->
-                        draft = draft.copy(keyBorderColor = col)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("Text Color", textPalette, draft.keyTextColor) { col ->
-                        draft = draft.copy(keyTextColor = col, secondaryLabelColor = col)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    ColorSwatchRow("Accent / Enter Color", accentPalette, draft.accentColor) { col ->
-                        draft = draft.copy(accentColor = col, pressedKeyColor = col)
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.widthIn(max = 640.dp)) {
-                ProductSurfaceCard {
-                    Text(
-                        text = if (strings.isEnglish) "Key Shape & Font Weight" else "ခလုတ်ပုံစံနှင့် စာလုံးအထူ",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        KeyShapeStyle.entries.forEach { shape ->
-                            val selected = draft.keyShape == shape
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                                    .border(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { draft = draft.copy(keyShape = shape) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = shape.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ThemeFontWeight.entries.forEach { fw ->
-                            val selected = draft.fontWeight == fw
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                                    .border(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { draft = draft.copy(fontWeight = fw) }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = fw.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.widthIn(max = 640.dp)) {
-                ProductSurfaceCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("3D Glassmorphism Highlight", style = MaterialTheme.typography.titleMedium)
-                        Switch(
-                            checked = draft.isGlassEnabled,
-                            onCheckedChange = { draft = draft.copy(isGlassEnabled = it) }
-                        )
-                    }
-                    ThemeSlider("Background Opacity", draft.backgroundOpacity, 0.35f..1.0f) {
-                        draft = draft.copy(backgroundOpacity = it)
-                    }
-                    ThemeSlider("Key Opacity", draft.keyOpacity, 0.30f..1.0f) {
-                        draft = draft.copy(keyOpacity = it)
-                    }
-                    ThemeSlider("Key Corner Radius", draft.cornerRadiusDp, 4f..20f, suffix = "dp") {
-                        draft = draft.copy(cornerRadiusDp = it)
-                    }
-                    ThemeSlider("Border Width", draft.keyBorderWidthDp, 0.4f..2.5f, suffix = "dp") {
-                        draft = draft.copy(keyBorderWidthDp = it)
-                    }
-                    ThemeSlider("Key Size Scale", draft.keySizeScale, 0.85f..1.15f) {
-                        draft = draft.copy(keySizeScale = it)
-                    }
-                    ThemeSlider("Keyboard Height", draft.keyboardHeightDp, 215f..325f, suffix = "dp") {
-                        draft = draft.copy(keyboardHeightDp = it)
-                    }
-                    ThemeSlider("Font Size", draft.fontSizeSp, 15f..24f, suffix = "sp") {
-                        draft = draft.copy(fontSizeSp = it)
-                    }
-                    ThemeSlider("Key Shadow", draft.shadowIntensity, 0f..1f) {
-                        draft = draft.copy(shadowIntensity = it)
-                    }
-                    ThemeSlider("Key Spacing", draft.keySpacingDp, 2f..8f, suffix = "dp") {
-                        draft = draft.copy(keySpacingDp = it)
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .widthIn(max = 640.dp)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Secondary3DButton(
-                    onClick = onBack,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (strings.isEnglish) "Cancel" else "ပယ်ဖျက်")
-                }
-                Primary3DButton(
-                    onClick = {
-                        val validName = draft.name.trim().ifEmpty { "Custom Theme" }
-                        onSaveAndApply(draft.copy(name = validName, nameMy = validName, category = ThemeCategory.CUSTOM))
-                    },
-                    modifier = Modifier
-                        .weight(1.6f)
-                        .testTag("save_theme_button")
-                ) {
-                    Text(if (strings.isEnglish) "Apply Changes ✓" else "ပြောင်းလဲမှု သိမ်းမည် ✓")
-                }
-            }
-        }
-    }
 }
 
-@Composable
-private fun ColorSwatchRow(
-    label: String,
-    palette: List<Long>,
-    selectedColor: Long,
-    onSelect: (Long) -> Unit
-) {
-    Column {
-        Text(text = label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            palette.forEach { hex ->
-                val isSel = hex == selectedColor
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color(hex))
-                        .border(
-                            width = if (isSel) 3.dp else 1.dp,
-                            color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = CircleShape
-                        )
-                        .clickable { onSelect(hex) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isSel) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Selected",
-                            tint = if (hex == 0xFFFFFFFF || hex == 0xFFF8FAFC || hex == 0xFFFCE7F3 || hex == 0xFFFFF5FA || hex == 0xFFFFFBF2 || hex == 0xFFE2E8F0) Color.Black else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    suffix: String = "",
-    onValueChange: (Float) -> Unit
-) {
-    Column(modifier = Modifier.padding(top = 8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
-            val display = if (suffix.isEmpty()) {
-                "${(value * 100).roundToInt()}%"
-            } else if (suffix == "dp" && value < 5f) {
-                "${(value * 10).roundToInt() / 10f}$suffix"
-            } else {
-                "${value.roundToInt()}$suffix"
-            }
-            Text(
-                text = display,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = range
-        )
-    }
-}

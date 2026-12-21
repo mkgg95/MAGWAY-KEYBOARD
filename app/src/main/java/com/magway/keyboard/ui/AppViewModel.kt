@@ -179,6 +179,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         onResult(path)
     }
 
+    fun importStickerPhoto(uri: Uri, onResult: (String?) -> Unit) = viewModelScope.launch {
+        val path = themeRepository.importStickerPhoto(uri)
+        onResult(path)
+    }
+
+    fun importKeyBackgroundImage(uri: Uri, onResult: (String?) -> Unit) = viewModelScope.launch {
+        val path = themeRepository.importKeyBackgroundImage(uri)
+        onResult(path)
+    }
+
+    fun saveCustomThemeDraft(theme: KeyboardTheme, onSaved: (KeyboardTheme) -> Unit = {}) = viewModelScope.launch {
+        val saved = themeRepository.saveCustomTheme(theme)
+        onSaved(saved)
+    }
+
     fun addPersonalWord(word: String, shortcut: String) = viewModelScope.launch {
         personalDictionary.addWord(word, shortcut)
         suggestionEngine.refreshPersonalWords()

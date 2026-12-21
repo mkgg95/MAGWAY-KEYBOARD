@@ -9,60 +9,60 @@ import com.magway.keyboard.keyboard.KeyboardLanguage
 import com.magway.keyboard.keyboard.KeyboardLayout
 import com.magway.keyboard.keyboard.KeyboardMode
 import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.settings.ThemeStudioExtras
+import com.magway.keyboard.theme.BackgroundAdjustments
+import com.magway.keyboard.theme.BuiltInSticker
+import com.magway.keyboard.theme.DecorationLayer
+import com.magway.keyboard.theme.KeyDesignOverride
+import com.magway.keyboard.theme.TextEffectConfig
 import com.magway.keyboard.theme.ThemeCategory
+import com.magway.keyboard.theme.ThemeDecoration
+import com.magway.keyboard.theme.ThemeEditorHistory
 import com.magway.keyboard.theme.ThemePresets
+import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.ui.appStringsFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeAndLanguageTest {
 
     @Test
-    fun themeStoreHasAtLeast34UniqueThemesAcrossAllCategoriesAndStyles() {
-        assertTrue("Expected at least 34 built-in themes", ThemePresets.all.size >= 34)
+    fun curatedThemeStoreHas24UniqueThemesWith4SignatureThemes() {
+        assertEquals("Expected curated catalog of 24 built-in themes", 24, ThemePresets.all.size)
         assertEquals(ThemePresets.all.size, ThemePresets.all.map { it.id }.distinct().size)
 
+        // Every design category must remain represented with at least 1 curated theme
         ThemeCategory.designCategories.forEach { category ->
             val count = ThemePresets.all.count { it.category == category }
-            assertTrue("Category ${category.name} should have at least 2 built-in themes", count >= 2)
+            assertTrue("Category ${category.name} should have at least 1 built-in theme", count >= 1)
         }
 
-        // Verify all 20 explicitly requested Theme Store presets exist with distinct visuals
-        val required20ThemeNames = listOf(
-            "Neon Blue",
-            "Pink Dream",
-            "Purple Galaxy",
-            "Black Carbon",
-            "Ocean Blue",
-            "Green Forest",
-            "Sunset Orange",
-            "Minimal White",
-            "Glass Crystal",
-            "Lavender Pastel",
-            "Rose Gold",
-            "Dark AMOLED",
-            "3D Liquid Glass",
-            "Soft Mint",
-            "Cherry Blossom",
-            "Midnight Purple",
-            "Rainbow Gradient",
-            "Transparent Glass",
-            "Cute Pastel",
-            "Classic Gray"
+        // Verify the 4 reference-inspired signature themes sit at the top with bundled drawables
+        val signatureIds = listOf(
+            "japanese_ocean",
+            "pink_cute_ribbon",
+            "kuromi_inspired_cute",
+            "pink_3d_gloss"
         )
-        val presentByName = ThemePresets.all.associateBy { it.name }
-        required20ThemeNames.forEach { expectedName ->
-            assertTrue("Missing required theme: $expectedName", presentByName.containsKey(expectedName))
+        assertEquals(signatureIds, ThemePresets.all.take(4).map { it.id })
+        signatureIds.forEach { id ->
+            val t = ThemePresets.findById(id)
+            assertEquals(id, t.id)
+            assertTrue("Signature theme $id must define a backgroundDrawableName", !t.backgroundDrawableName.isNullOrBlank())
+            assertTrue("Signature theme $id must be marked featured", t.isFeatured)
         }
-        val visualSignatures = required20ThemeNames.map { name ->
-            val t = presentByName.getValue(name)
-            "${t.backgroundColor}_${t.keyColor}_${t.accentColor}_${t.backdropStyle}"
+
+        // Verify zero duplicate visual signatures across the entire curated catalog
+        val visualSignatures = ThemePresets.all.map { t ->
+            "${t.backgroundColor}_${t.keyColor}_${t.accentColor}_${t.backdropStyle}_${t.backgroundDrawableName ?: ""}"
         }.distinct()
         assertEquals(
-            "Each of the 20 themes must have a distinct visual appearance",
-            required20ThemeNames.size,
+            "Every curated theme must have a distinct visual signature",
+            ThemePresets.all.size,
             visualSignatures.size
         )
 
@@ -165,9 +165,51 @@ class ThemeAndLanguageTest {
         assertTrue(qwertyFlat.any { it.type == KeyType.SPACE })
         assertTrue(qwertyFlat.any { it.type == KeyType.ENTER })
 
-        // Fallback works cleanly
+        // Fallback works cleanly to Minimal White
         val fallback = ThemePresets.findById("non_existent_theme_id")
-        assertEquals(ThemePresets.all.first().id, fallback.id)
+        assertEquals("minimal_white", fallback.id)
+    }
+
+    @Test
+    fun themeEditorHistorySupportsPushUndoRedoAndReset() {
+        val base = ThemePresets.findById("minimal_white")
+        val history = ThemeEditorHistory(base)
+        assertFalse(history.canUndo)
+        assertFalse(history.canRedo)
+
+        val step1 = base.copy(name = "Step 1")
+        val step2 = base.copy(name = "Step 2")
+        history.push(step1)
+        history.push(step2)
+        assertTrue(history.canUndo)
+        assertFalse(history.canRedo)
+
+        val undone = history.undo()
+        assertEquals("Step 1", undone.name)
+        assertTrue(history.canRedo)
+
+        val redone = history.redo()
+        assertEquals("Step 2", redone.name)
+        assertFalse(history.canRedo)
+
+        val reset = history.reset()
+        assertEquals(base.name, reset.name)
+        assertFalse(history.canUndo)
+        assertFalse(history.canRedo)
+    }
+
+    @Test
+    fun resolveKeyOverrideMatchesSpecificTargetThenLettersFallback() {
+        val letterOverride = KeyDesignOverride(backgroundColor = 0xFF112233)
+        val spaceOverride = KeyDesignOverride(backgroundColor = 0xFF445566, cornerRadiusDp = 18f)
+        val overrides = mapOf(
+            "LETTERS" to letterOverride,
+            "SPACE" to spaceOverride
+        )
+
+        assertEquals(spaceOverride, resolveKeyOverrideFor(overrides, KeyType.SPACE.name, "မြန်မာ"))
+        assertEquals(letterOverride, resolveKeyOverrideFor(overrides, KeyType.CHARACTER.name, "က"))
+        assertNull(resolveKeyOverrideFor(overrides, KeyType.ENTER.name, "↵"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.magway.keyboard.theme
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -7,28 +8,44 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -45,7 +62,7 @@ fun resolveKeyShape(
     KeyShapeStyle.PILL -> if (isSpaceKey) CircleShape else RoundedCornerShape(20.dp)
     KeyShapeStyle.SHARP -> RoundedCornerShape(4.dp)
     KeyShapeStyle.SQUIRCLE -> RoundedCornerShape((cornerRadiusDp * 1.25f).coerceAtMost(18f).dp)
-    KeyShapeStyle.TACTILE_BEVEL -> RoundedCornerShape(cornerRadiusDp.coerceIn(5f, 12f).dp)
+    KeyShapeStyle.TACTILE_BEVEL -> RoundedCornerShape(cornerRadiusDp.coerceIn(5f, 14f).dp)
     KeyShapeStyle.CUTE_CLOUD -> RoundedCornerShape((cornerRadiusDp * 1.35f).coerceIn(14f, 24f).dp)
     KeyShapeStyle.HEX_GAMING -> GenericShape { size, _ ->
         val cut = (minOf(size.width, size.height) * 0.22f).coerceIn(4f, 14f)
@@ -63,9 +80,132 @@ fun resolveKeyShape(
 }
 
 /**
+ * Builds a single combined ColorFilter applying saturation, contrast, and brightness
+ * without allocating extra bitmaps.
+ */
+fun buildAdjustedColorFilter(adj: BackgroundAdjustments): ColorFilter? {
+    if (adj.brightness == 0f && adj.contrast == 1.0f && adj.saturation == 1.0f) return null
+    val sat = ColorMatrix().apply { setToSaturation(adj.saturation.coerceIn(0f, 2f)) }
+    val c = adj.contrast.coerceIn(0.5f, 1.8f)
+    val b = adj.brightness.coerceIn(-0.5f, 0.5f) * 255f
+    val t = 128f * (1f - c) + b
+    val cb = ColorMatrix(
+        floatArrayOf(
+            c, 0f, 0f, 0f, t,
+            0f, c, 0f, 0f, t,
+            0f, 0f, c, 0f, t,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    cb.timesAssign(sat)
+    return ColorFilter.colorMatrix(cb)
+}
+
+/**
+ * Draws a crisp glossy top specular sheen over a 3D keycap.
+ */
+@Composable
+fun KeycapGlossOverlay(
+    intensity: Float,
+    modifier: Modifier = Modifier
+) {
+    val clamped = intensity.coerceIn(0f, 1f)
+    if (clamped <= 0.02f) return
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = (0.48f * clamped).coerceAtMost(0.62f)),
+                    0.38f to Color.White.copy(alpha = (0.14f * clamped).coerceAtMost(0.22f)),
+                    0.50f to Color.Transparent,
+                    1.0f to Color.Transparent
+                )
+            )
+    )
+}
+
+/**
+ * Renders Myanmar-safe keycap labels with optional drop shadow and crisp outline stroke.
+ * Never clips tall Myanmar stacked glyphs or dotted-circle vowel markers.
+ */
+@Composable
+fun StyledKeyLabel(
+    text: String,
+    color: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    fontFamily: FontFamily,
+    fontWeight: FontWeight,
+    textEffect: TextEffectConfig,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Center,
+    isMiniPreview: Boolean = false
+) {
+    val density = LocalDensity.current
+    val shadow = if (textEffect.hasShadow) {
+        val blurPx = with(density) { (textEffect.shadowRadiusDp * if (isMiniPreview) 0.55f else 1f).dp.toPx() }
+        Shadow(
+            color = Color.Black.copy(alpha = textEffect.shadowAlpha.coerceIn(0f, 1f)),
+            offset = Offset(0f, if (isMiniPreview) 0.8f else 1.6f),
+            blurRadius = blurPx
+        )
+    } else {
+        null
+    }
+
+    if (textEffect.hasOutline && !isMiniPreview) {
+        val strokePx = with(density) { (textEffect.outlineWidthDp * 1.6f).dp.toPx().coerceAtLeast(0.8f) }
+        Box(modifier = modifier) {
+            Text(
+                text = text,
+                color = Color(textEffect.outlineColor),
+                fontSize = fontSize,
+                lineHeight = lineHeight,
+                fontFamily = fontFamily,
+                fontWeight = fontWeight,
+                textAlign = textAlign,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(
+                    drawStyle = Stroke(width = strokePx, join = StrokeJoin.Round)
+                )
+            )
+            Text(
+                text = text,
+                color = color,
+                fontSize = fontSize,
+                lineHeight = lineHeight,
+                fontFamily = fontFamily,
+                fontWeight = fontWeight,
+                textAlign = textAlign,
+                maxLines = 1,
+                softWrap = false,
+                style = TextStyle(shadow = shadow)
+            )
+        }
+    } else {
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            fontFamily = fontFamily,
+            fontWeight = fontWeight,
+            textAlign = textAlign,
+            maxLines = 1,
+            softWrap = false,
+            style = if (shadow != null) TextStyle(shadow = shadow) else TextStyle.Default,
+            modifier = modifier
+        )
+    }
+}
+
+/**
  * Shared high-fidelity backdrop renderer used by Store Preview Cards, Full Interactive Preview,
  * and the real Android IME (`MagwayKeyboardView`) so visual themes look 100% consistent everywhere.
  */
+@SuppressLint("DiscouragedApi")
 @Composable
 fun KeyboardBackdropSurface(
     theme: KeyboardTheme,
@@ -106,68 +246,119 @@ fun KeyboardBackdropSurface(
             ?.let { File(it) }
             ?.takeIf { it.exists() }
     }
+    val drawableResId = remember(theme.backgroundDrawableName, backgroundPhotoFile) {
+        if (backgroundPhotoFile != null) 0
+        else theme.backgroundDrawableName
+            ?.takeIf { it.isNotBlank() }
+            ?.let { name -> context.resources.getIdentifier(name, "drawable", context.packageName) }
+            ?: 0
+    }
+    val adj = theme.backgroundAdjustments
+    val colorFilter = remember(adj.brightness, adj.contrast, adj.saturation) {
+        buildAdjustedColorFilter(adj)
+    }
 
-    Box(modifier = modifier) {
-        if (backgroundPhotoFile != null) {
-            val blurModifier = if (!performanceMode && !isMiniPreview && theme.backgroundBlurDp > 0.5f) {
-                Modifier.blur(theme.backgroundBlurDp.dp)
-            } else {
-                Modifier
+    Box(modifier = modifier.clipToBounds()) {
+        val transformModifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = adj.zoom.coerceIn(1f, 3f)
+                scaleY = adj.zoom.coerceIn(1f, 3f)
+                translationX = adj.offsetX.coerceIn(-1f, 1f) * size.width * 0.45f
+                translationY = adj.offsetY.coerceIn(-1f, 1f) * size.height * 0.45f
+                rotationZ = adj.rotationDeg.coerceIn(-180f, 180f)
             }
-            val imageRequest = remember(backgroundPhotoFile, isMiniPreview, performanceMode) {
-                ImageRequest.Builder(context)
-                    .data(backgroundPhotoFile)
-                    .size(
-                        width = if (isMiniPreview) 480 else if (performanceMode) 720 else 1024,
-                        height = if (isMiniPreview) 300 else if (performanceMode) 480 else 640
-                    )
-                    .allowRgb565(true)
-                    .crossfade(false)
-                    .build()
-            }
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = theme.name,
-                contentScale = if (theme.backgroundCropCenter) ContentScale.Crop else ContentScale.FillBounds,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(blurModifier)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = theme.backgroundDimAlpha.coerceIn(0f, 0.85f)))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                bgPrimary.copy(alpha = (1f - theme.backgroundOpacity * 0.65f).coerceIn(0.10f, 0.72f)),
-                                bgSecondary.copy(alpha = (1f - theme.backgroundOpacity * 0.55f).coerceIn(0.16f, 0.78f))
-                            )
-                        )
-                    )
-            )
+        val blurModifier = if (!performanceMode && !isMiniPreview && theme.backgroundBlurDp > 0.5f) {
+            Modifier.blur(theme.backgroundBlurDp.dp)
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(colors = listOf(bgPrimary, bgSecondary)))
-            )
-            if (!performanceMode) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawThemeBackdropArt(
-                        style = theme.backdropStyle,
-                        bgPrimary = bgPrimary,
-                        bgSecondary = bgSecondary,
-                        accent = accent,
-                        keyBorder = Color(theme.keyBorderColor),
-                        phase = phase
+            Modifier
+        }
+
+        when {
+            backgroundPhotoFile != null -> {
+                val imageRequest = remember(backgroundPhotoFile, isMiniPreview, performanceMode) {
+                    ImageRequest.Builder(context)
+                        .data(backgroundPhotoFile)
+                        .size(
+                            width = if (isMiniPreview) 480 else if (performanceMode) 720 else 1024,
+                            height = if (isMiniPreview) 300 else if (performanceMode) 480 else 640
+                        )
+                        .allowRgb565(true)
+                        .crossfade(false)
+                        .build()
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(bgPrimary, bgSecondary)))
+                )
+                AsyncImage(
+                    model = imageRequest,
+                    contentDescription = theme.name,
+                    colorFilter = colorFilter,
+                    contentScale = if (theme.backgroundCropCenter) ContentScale.Crop else ContentScale.FillBounds,
+                    modifier = transformModifier
+                        .then(blurModifier)
+                        .graphicsLayer { alpha = theme.backgroundOpacity.coerceIn(0.15f, 1f) }
+                )
+                if (theme.backgroundDimAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = theme.backgroundDimAlpha.coerceIn(0f, 0.85f)))
                     )
                 }
             }
+
+            drawableResId != 0 -> {
+                Image(
+                    painter = painterResource(id = drawableResId),
+                    contentDescription = theme.name,
+                    colorFilter = colorFilter,
+                    contentScale = if (theme.backgroundCropCenter) ContentScale.Crop else ContentScale.FillBounds,
+                    modifier = transformModifier
+                        .then(blurModifier)
+                        .graphicsLayer { alpha = theme.backgroundOpacity.coerceIn(0.20f, 1f) }
+                )
+                if (theme.backgroundDimAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = theme.backgroundDimAlpha.coerceIn(0f, 0.85f)))
+                    )
+                }
+            }
+
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(colors = listOf(bgPrimary, bgSecondary)))
+                )
+                if (!performanceMode) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawThemeBackdropArt(
+                            style = theme.backdropStyle,
+                            bgPrimary = bgPrimary,
+                            bgSecondary = bgSecondary,
+                            accent = accent,
+                            keyBorder = Color(theme.keyBorderColor),
+                            phase = phase
+                        )
+                    }
+                }
+            }
+        }
+
+        // Background-layer sticker decorations
+        if (theme.decorations.any { it.layer == DecorationLayer.BACKGROUND }) {
+            ThemeDecorationsOverlay(
+                decorations = theme.decorations,
+                layer = DecorationLayer.BACKGROUND,
+                isMiniPreview = isMiniPreview,
+                baseStickerSizeDp = 36.dp,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
@@ -319,7 +510,6 @@ private fun DrawScope.drawThemeBackdropArt(
                 radius = moonR,
                 center = moonCenter
             )
-            // Stylized silhouette peak & sakura/sparkle petals
             val mountain = Path().apply {
                 moveTo(0f, h)
                 lineTo(0f, h * 0.74f)
@@ -341,7 +531,6 @@ private fun DrawScope.drawThemeBackdropArt(
         }
 
         ThemeBackdropStyle.CARTOON_POP -> {
-            // Bold comic polka-dot pop pattern & corner starburst
             val stepX = w / 7f
             val stepY = h / 4f
             for (ix in 0..6) {
@@ -497,7 +686,6 @@ private fun DrawScope.drawThemeBackdropArt(
         }
 
         ThemeBackdropStyle.MYANMAR_KANOTE -> {
-            // Ornamental Myanmar Kanote golden corner scrolls & center lotus medallion
             val gold = Color(0xFFFBBF24)
             drawCircle(
                 brush = Brush.radialGradient(
@@ -508,7 +696,6 @@ private fun DrawScope.drawThemeBackdropArt(
                 radius = minOf(w, h) * 0.65f,
                 center = Offset(w * 0.5f, h * 0.5f)
             )
-            // Ornamental golden border
             drawRoundRect(
                 color = gold.copy(alpha = 0.42f),
                 topLeft = Offset(4f, 4f),
@@ -516,33 +703,21 @@ private fun DrawScope.drawThemeBackdropArt(
                 cornerRadius = CornerRadius(18f, 18f),
                 style = Stroke(width = 2.2f)
             )
-            // Corner Kanote floral curls
             val r = minOf(w, h) * 0.16f
-            val corners = listOf(
+            listOf(
                 Offset(12f, 12f),
                 Offset(w - 12f, 12f),
                 Offset(12f, h - 12f),
                 Offset(w - 12f, h - 12f)
-            )
-            corners.forEach { c ->
-                drawCircle(
-                    color = gold.copy(alpha = 0.26f),
-                    radius = r,
-                    center = c,
-                    style = Stroke(width = 2f)
-                )
+            ).forEach { c ->
+                drawCircle(color = gold.copy(alpha = 0.26f), radius = r, center = c, style = Stroke(width = 2f))
             }
-            // Center lotus petals
             val center = Offset(w * 0.5f, h * 0.52f)
             for (k in 0 until 8) {
                 val angle = (k * 45.0) * PI / 180.0
                 val px = center.x + (cos(angle) * minOf(w, h) * 0.18f).toFloat()
                 val py = center.y + (sin(angle) * minOf(w, h) * 0.18f).toFloat()
-                drawCircle(
-                    color = gold.copy(alpha = 0.15f),
-                    radius = minOf(w, h) * 0.09f,
-                    center = Offset(px, py)
-                )
+                drawCircle(color = gold.copy(alpha = 0.15f), radius = minOf(w, h) * 0.09f, center = Offset(px, py))
             }
         }
 

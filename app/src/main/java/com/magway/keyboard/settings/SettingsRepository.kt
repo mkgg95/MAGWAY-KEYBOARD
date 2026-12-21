@@ -10,9 +10,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.magway.keyboard.keyboard.KeyboardLanguage
+import com.magway.keyboard.theme.BackgroundAdjustments
+import com.magway.keyboard.theme.KeyDesignOverride
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
+import com.magway.keyboard.theme.TextEffectConfig
 import com.magway.keyboard.theme.ThemeBackdropStyle
+import com.magway.keyboard.theme.ThemeDecoration
 import com.magway.keyboard.theme.ThemeFontWeight
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -21,9 +25,11 @@ import org.json.JSONObject
 private val Context.magwayDataStore: DataStore<Preferences> by preferencesDataStore(name = "magway_settings")
 
 data class ThemeStudioExtras(
+    val backgroundDrawableName: String? = null,
     val backgroundBlurDp: Float = 0f,
     val backgroundDimAlpha: Float = 0.35f,
     val backgroundCropCenter: Boolean = true,
+    val backgroundAdjustments: BackgroundAdjustments = BackgroundAdjustments(),
     val keySecondaryColor: Long? = null,
     val keyBorderColor: Long = 0x26FFFFFF,
     val keyBorderWidthDp: Float = 0.8f,
@@ -34,8 +40,82 @@ data class ThemeStudioExtras(
     val keyShape: KeyShapeStyle = KeyShapeStyle.ROUNDED,
     val fontWeight: ThemeFontWeight = ThemeFontWeight.NORMAL,
     val backdropStyle: ThemeBackdropStyle = ThemeBackdropStyle.LINEAR_GRADIENT,
-    val pressAnimation: KeyPressAnimationStyle = KeyPressAnimationStyle.SCALE_SPRING
-)
+    val pressAnimation: KeyPressAnimationStyle = KeyPressAnimationStyle.SCALE_SPRING,
+    val keyWidthScale: Float = 1.0f,
+    val keyHeightScale: Float = 1.0f,
+    val keyDepth3dDp: Float = 2.6f,
+    val keyGlossIntensity: Float = 0.18f,
+    val keyBackgroundImagePath: String? = null,
+    val keyBgBlendMode: Boolean = false,
+    val spacebarBgColor: Long? = null,
+    val perKeyOverrides: Map<String, KeyDesignOverride> = emptyMap(),
+    val decorations: List<ThemeDecoration> = emptyList(),
+    val textEffect: TextEffectConfig = TextEffectConfig()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        backgroundDrawableName?.takeIf { it.isNotBlank() }?.let { put("backgroundDrawableName", it) }
+        put("backgroundBlurDp", backgroundBlurDp.toDouble())
+        put("backgroundDimAlpha", backgroundDimAlpha.toDouble())
+        put("backgroundCropCenter", backgroundCropCenter)
+        put("backgroundAdjustments", backgroundAdjustments.toJson())
+        keySecondaryColor?.let { put("keySecondaryColor", it) }
+        put("keyBorderColor", keyBorderColor)
+        put("keyBorderWidthDp", keyBorderWidthDp.toDouble())
+        toolbarColor?.let { put("toolbarColor", it) }
+        secondaryLabelColor?.let { put("secondaryLabelColor", it) }
+        pressedKeyColor?.let { put("pressedKeyColor", it) }
+        put("pressedScale", pressedScale.toDouble())
+        put("keyShape", keyShape.name)
+        put("fontWeight", fontWeight.name)
+        put("backdropStyle", backdropStyle.name)
+        put("pressAnimation", pressAnimation.name)
+        put("keyWidthScale", keyWidthScale.toDouble())
+        put("keyHeightScale", keyHeightScale.toDouble())
+        put("keyDepth3dDp", keyDepth3dDp.toDouble())
+        put("keyGlossIntensity", keyGlossIntensity.toDouble())
+        keyBackgroundImagePath?.takeIf { it.isNotBlank() }?.let { put("keyBackgroundImagePath", it) }
+        put("keyBgBlendMode", keyBgBlendMode)
+        spacebarBgColor?.let { put("spacebarBgColor", it) }
+        if (perKeyOverrides.isNotEmpty()) {
+            put("perKeyOverrides", KeyDesignOverride.mapToJson(perKeyOverrides))
+        }
+        if (decorations.isNotEmpty()) {
+            put("decorations", ThemeDecoration.listToJson(decorations))
+        }
+        put("textEffect", textEffect.toJson())
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): ThemeStudioExtras = ThemeStudioExtras(
+            backgroundDrawableName = o.optString("backgroundDrawableName", "").takeIf { it.isNotBlank() },
+            backgroundBlurDp = o.optDouble("backgroundBlurDp", 0.0).toFloat(),
+            backgroundDimAlpha = o.optDouble("backgroundDimAlpha", 0.35).toFloat(),
+            backgroundCropCenter = o.optBoolean("backgroundCropCenter", true),
+            backgroundAdjustments = BackgroundAdjustments.fromJson(o.optJSONObject("backgroundAdjustments")),
+            keySecondaryColor = if (o.has("keySecondaryColor")) o.optLong("keySecondaryColor") else null,
+            keyBorderColor = o.optLong("keyBorderColor", 0x26FFFFFF),
+            keyBorderWidthDp = o.optDouble("keyBorderWidthDp", 0.8).toFloat(),
+            toolbarColor = if (o.has("toolbarColor")) o.optLong("toolbarColor") else null,
+            secondaryLabelColor = if (o.has("secondaryLabelColor")) o.optLong("secondaryLabelColor") else null,
+            pressedKeyColor = if (o.has("pressedKeyColor")) o.optLong("pressedKeyColor") else null,
+            pressedScale = o.optDouble("pressedScale", 0.94).toFloat(),
+            keyShape = KeyShapeStyle.fromName(o.optString("keyShape", "ROUNDED")),
+            fontWeight = ThemeFontWeight.fromName(o.optString("fontWeight", "NORMAL")),
+            backdropStyle = ThemeBackdropStyle.fromName(o.optString("backdropStyle", "LINEAR_GRADIENT")),
+            pressAnimation = KeyPressAnimationStyle.fromName(o.optString("pressAnimation", "SCALE_SPRING")),
+            keyWidthScale = o.optDouble("keyWidthScale", 1.0).toFloat().coerceIn(0.82f, 1.08f),
+            keyHeightScale = o.optDouble("keyHeightScale", 1.0).toFloat().coerceIn(0.78f, 1.08f),
+            keyDepth3dDp = o.optDouble("keyDepth3dDp", 2.6).toFloat().coerceIn(0f, 6f),
+            keyGlossIntensity = o.optDouble("keyGlossIntensity", 0.18).toFloat().coerceIn(0f, 1f),
+            keyBackgroundImagePath = o.optString("keyBackgroundImagePath", "").takeIf { it.isNotBlank() },
+            keyBgBlendMode = o.optBoolean("keyBgBlendMode", false),
+            spacebarBgColor = if (o.has("spacebarBgColor")) o.optLong("spacebarBgColor") else null,
+            perKeyOverrides = KeyDesignOverride.mapFromJson(o.optJSONObject("perKeyOverrides")),
+            decorations = ThemeDecoration.listFromJson(o.optJSONArray("decorations")),
+            textEffect = TextEffectConfig.fromJson(o.optJSONObject("textEffect"))
+        )
+    }
+}
 
 data class KeyboardSettings(
     val appUiLanguage: String = "my", // "my" or "en"
@@ -664,25 +744,7 @@ class SettingsRepository(private val context: Context) {
                 while (keys.hasNext()) {
                     val id = keys.next()
                     val o = root.optJSONObject(id) ?: continue
-                    put(
-                        id,
-                        ThemeStudioExtras(
-                            backgroundBlurDp = o.optDouble("backgroundBlurDp", 0.0).toFloat(),
-                            backgroundDimAlpha = o.optDouble("backgroundDimAlpha", 0.35).toFloat(),
-                            backgroundCropCenter = o.optBoolean("backgroundCropCenter", true),
-                            keySecondaryColor = if (o.has("keySecondaryColor")) o.optLong("keySecondaryColor") else null,
-                            keyBorderColor = o.optLong("keyBorderColor", 0x26FFFFFF),
-                            keyBorderWidthDp = o.optDouble("keyBorderWidthDp", 0.8).toFloat(),
-                            toolbarColor = if (o.has("toolbarColor")) o.optLong("toolbarColor") else null,
-                            secondaryLabelColor = if (o.has("secondaryLabelColor")) o.optLong("secondaryLabelColor") else null,
-                            pressedKeyColor = if (o.has("pressedKeyColor")) o.optLong("pressedKeyColor") else null,
-                            pressedScale = o.optDouble("pressedScale", 0.94).toFloat(),
-                            keyShape = KeyShapeStyle.fromName(o.optString("keyShape", "ROUNDED")),
-                            fontWeight = ThemeFontWeight.fromName(o.optString("fontWeight", "NORMAL")),
-                            backdropStyle = ThemeBackdropStyle.fromName(o.optString("backdropStyle", "LINEAR_GRADIENT")),
-                            pressAnimation = KeyPressAnimationStyle.fromName(o.optString("pressAnimation", "SCALE_SPRING"))
-                        )
-                    )
+                    put(id, ThemeStudioExtras.fromJson(o))
                 }
             }
         }.getOrDefault(emptyMap())
@@ -691,23 +753,7 @@ class SettingsRepository(private val context: Context) {
     private fun serializeCustomExtrasMap(map: Map<String, ThemeStudioExtras>): String {
         val root = JSONObject()
         map.forEach { (id, e) ->
-            val o = JSONObject().apply {
-                put("backgroundBlurDp", e.backgroundBlurDp.toDouble())
-                put("backgroundDimAlpha", e.backgroundDimAlpha.toDouble())
-                put("backgroundCropCenter", e.backgroundCropCenter)
-                e.keySecondaryColor?.let { put("keySecondaryColor", it) }
-                put("keyBorderColor", e.keyBorderColor)
-                put("keyBorderWidthDp", e.keyBorderWidthDp.toDouble())
-                e.toolbarColor?.let { put("toolbarColor", it) }
-                e.secondaryLabelColor?.let { put("secondaryLabelColor", it) }
-                e.pressedKeyColor?.let { put("pressedKeyColor", it) }
-                put("pressedScale", e.pressedScale.toDouble())
-                put("keyShape", e.keyShape.name)
-                put("fontWeight", e.fontWeight.name)
-                put("backdropStyle", e.backdropStyle.name)
-                put("pressAnimation", e.pressAnimation.name)
-            }
-            root.put(id, o)
+            root.put(id, e.toJson())
         }
         return root.toString()
     }

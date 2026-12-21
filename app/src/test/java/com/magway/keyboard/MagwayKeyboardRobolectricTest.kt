@@ -9,11 +9,18 @@ import com.magway.keyboard.data.BackupManager
 import com.magway.keyboard.data.PersonalWordEntity
 import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.settings.ThemeStudioExtras
+import com.magway.keyboard.theme.BackgroundAdjustments
+import com.magway.keyboard.theme.BuiltInSticker
+import com.magway.keyboard.theme.DecorationLayer
+import com.magway.keyboard.theme.KeyDesignOverride
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
 import com.magway.keyboard.theme.KeyboardTheme
+import com.magway.keyboard.theme.TextEffectConfig
 import com.magway.keyboard.theme.ThemeBackdropStyle
 import com.magway.keyboard.theme.ThemeCategory
+import com.magway.keyboard.theme.ThemeDecoration
 import com.magway.keyboard.theme.ThemeFontWeight
 import com.magway.keyboard.theme.ThemePresets
 import kotlinx.coroutines.flow.first
@@ -183,5 +190,77 @@ class MagwayKeyboardRobolectricTest {
         assertEquals("en", afterEn.activeLanguage)
         assertEquals("pastel_pink", afterEn.selectedThemeId)
         assertEquals("Pink Dream", themeRepo.activeThemeFlow.first().name)
+    }
+
+    @Test
+    fun `theme studio extras round trips through json cleanly`() {
+        val extras = ThemeStudioExtras(
+            backgroundDrawableName = "img_theme_pink_cute_1797855811102",
+            backgroundBlurDp = 4f,
+            backgroundDimAlpha = 0.28f,
+            backgroundCropCenter = false,
+            backgroundAdjustments = BackgroundAdjustments(
+                brightness = 0.12f,
+                contrast = 1.15f,
+                saturation = 0.9f,
+                zoom = 1.25f,
+                offsetX = -0.1f,
+                offsetY = 0.2f,
+                rotationDeg = 5f
+            ),
+            keyWidthScale = 0.94f,
+            keyHeightScale = 0.92f,
+            keyDepth3dDp = 3.8f,
+            keyGlossIntensity = 0.45f,
+            keyBackgroundImagePath = "/files/key_bg.png",
+            keyBgBlendMode = true,
+            spacebarBgColor = 0xFFFFEEF4,
+            perKeyOverrides = mapOf(
+                "SPACE" to KeyDesignOverride(backgroundColor = 0xFFFFD6E7, cornerRadiusDp = 16f)
+            ),
+            decorations = listOf(
+                ThemeDecoration(
+                    id = "d1",
+                    stickerKey = BuiltInSticker.PINK_BOW.key,
+                    layer = DecorationLayer.SPACEBAR,
+                    xNorm = 0.5f,
+                    yNorm = 0.2f,
+                    scale = 1.1f,
+                    rotationDeg = -6f,
+                    opacity = 0.85f,
+                    zOrder = 3
+                )
+            ),
+            textEffect = TextEffectConfig(
+                shadowRadiusDp = 2.5f,
+                shadowAlpha = 0.7f,
+                outlineWidthDp = 0.9f,
+                outlineColor = 0xFF330011
+            )
+        )
+
+        val restored = ThemeStudioExtras.fromJson(extras.toJson())
+        assertEquals(extras.backgroundDrawableName, restored.backgroundDrawableName)
+        assertEquals(extras.backgroundBlurDp, restored.backgroundBlurDp, 0.01f)
+        assertEquals(extras.backgroundDimAlpha, restored.backgroundDimAlpha, 0.01f)
+        assertEquals(extras.backgroundCropCenter, restored.backgroundCropCenter)
+        assertEquals(extras.backgroundAdjustments.brightness, restored.backgroundAdjustments.brightness, 0.01f)
+        assertEquals(extras.backgroundAdjustments.contrast, restored.backgroundAdjustments.contrast, 0.01f)
+        assertEquals(extras.backgroundAdjustments.zoom, restored.backgroundAdjustments.zoom, 0.01f)
+        assertEquals(extras.backgroundAdjustments.offsetX, restored.backgroundAdjustments.offsetX, 0.01f)
+        assertEquals(extras.backgroundAdjustments.offsetY, restored.backgroundAdjustments.offsetY, 0.01f)
+        assertEquals(extras.keyDepth3dDp, restored.keyDepth3dDp, 0.01f)
+        assertEquals(extras.keyGlossIntensity, restored.keyGlossIntensity, 0.01f)
+        assertEquals(extras.keyBackgroundImagePath, restored.keyBackgroundImagePath)
+        assertEquals(extras.keyBgBlendMode, restored.keyBgBlendMode)
+        assertEquals(extras.spacebarBgColor, restored.spacebarBgColor)
+        assertEquals(1, restored.perKeyOverrides.size)
+        assertEquals(0xFFFFD6E7, restored.perKeyOverrides["SPACE"]?.backgroundColor)
+        assertEquals(1, restored.decorations.size)
+        assertEquals(BuiltInSticker.PINK_BOW.key, restored.decorations.first().stickerKey)
+        assertEquals(DecorationLayer.SPACEBAR, restored.decorations.first().layer)
+        assertTrue(restored.textEffect.hasShadow)
+        assertTrue(restored.textEffect.hasOutline)
+        assertEquals(0.9f, restored.textEffect.outlineWidthDp, 0.01f)
     }
 }

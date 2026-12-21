@@ -472,6 +472,9 @@ fun MagwayAppRoot(
                             ThemeEditorScreen(
                                 initialTheme = themeBeingEdited,
                                 onImportPhoto = vm::importBackgroundPhoto,
+                                onImportSticker = vm::importStickerPhoto,
+                                onImportKeyImage = vm::importKeyBackgroundImage,
+                                onSaveOnly = vm::saveCustomThemeDraft,
                                 onSaveAndApply = { savedDraft ->
                                     vm.saveAndApplyCustomTheme(savedDraft) {
                                         navController.popBackStack()
