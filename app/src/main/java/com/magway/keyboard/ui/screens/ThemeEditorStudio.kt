@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +54,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -65,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +90,7 @@ import com.magway.keyboard.theme.ThemeEditorHistory
 import com.magway.keyboard.theme.ThemeFontWeight
 import com.magway.keyboard.ui.LocalAppStrings
 import com.magway.keyboard.ui.components.InteractiveKeyboardPreview
+import com.magway.keyboard.ui.components.MagwaySlider
 import com.magway.keyboard.ui.components.Primary3DButton
 import com.magway.keyboard.ui.components.ProductSurfaceCard
 import com.magway.keyboard.ui.components.Secondary3DButton
@@ -1239,6 +1244,23 @@ private fun StudioSliderRow(
     valueLabel: String,
     onValueChange: (Float) -> Unit
 ) {
+    var isDragging by remember { mutableStateOf(false) }
+    val badgeBg by animateColorAsState(
+        targetValue = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        animationSpec = tween(150),
+        label = "studio_badge_bg"
+    )
+    val badgeFg by animateColorAsState(
+        targetValue = if (isDragging) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+        animationSpec = tween(150),
+        label = "studio_badge_fg"
+    )
+    val badgeScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "studio_badge_scale"
+    )
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1246,12 +1268,30 @@ private fun StudioSliderRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(label, style = MaterialTheme.typography.bodySmall, fontFamily = NotoMyanmarFontFamily)
-            Text(valueLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = badgeScale
+                        scaleY = badgeScale
+                    }
+                    .clip(CircleShape)
+                    .background(badgeBg)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    valueLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeFg
+                )
+            }
         }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
+        MagwaySlider(
+            value = value,
             onValueChange = onValueChange,
             valueRange = range,
+            compact = true,
+            onActiveChange = { isDragging = it },
             modifier = Modifier.height(34.dp)
         )
     }

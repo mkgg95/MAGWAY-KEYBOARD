@@ -252,15 +252,15 @@ object KeyboardLayout {
         periodAlts: List<String>,
         showLangSwitch: Boolean
     ): List<List<KeyModel>> {
-        fun ch(lower: String, alts: List<String> = emptyList()): KeyModel {
+        fun ch(lower: String, alts: List<String> = emptyList(), hint: String? = null): KeyModel {
             val l = if (shifted) lower.uppercase() else lower
             val formattedAlts = if (shifted) alts.map { it.uppercase() } else alts
-            return KeyModel(l, output = l, longPressOptions = formattedAlts)
+            return KeyModel(l, output = l, hintLabel = hint, longPressOptions = formattedAlts)
         }
         val row1 = listOf(
-            ch("q", listOf("1")), ch("w", listOf("2")), ch("e", listOf("3", "é")),
-            ch("r", listOf("4")), ch("t", listOf("5")), ch("y", listOf("6")),
-            ch("u", listOf("7")), ch("i", listOf("8")), ch("o", listOf("9")), ch("p", listOf("0"))
+            ch("q", listOf("1"), hint = "1"), ch("w", listOf("2"), hint = "2"), ch("e", listOf("3", "é"), hint = "3"),
+            ch("r", listOf("4"), hint = "4"), ch("t", listOf("5"), hint = "5"), ch("y", listOf("6"), hint = "6"),
+            ch("u", listOf("7"), hint = "7"), ch("i", listOf("8"), hint = "8"), ch("o", listOf("9"), hint = "9"), ch("p", listOf("0"), hint = "0")
         )
         val row2 = listOf(
             ch("a", listOf("@")), ch("s", listOf("#")), ch("d", listOf("$")),

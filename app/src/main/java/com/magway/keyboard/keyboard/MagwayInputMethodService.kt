@@ -108,6 +108,7 @@ class MagwayInputMethodService :
                     voiceCapability = voiceCapability,
                     onKeyPressed = controller::onKeyPressed,
                     onBackspaceRepeat = controller::handleBackspaceRepeat,
+                    onDeleteWordBackward = controller::handleDeleteWordBackward,
                     onSuggestionClick = controller::commitSuggestion,
                     onEmojiClick = controller::commitEmoji,
                     onToggleFavoriteEmoji = controller::toggleFavoriteEmoji,

@@ -711,6 +711,32 @@ class KeyboardController(
         handleBackspace(playSound = false)
     }
 
+    fun handleDeleteWordBackward() {
+        triggerFeedback(KeyType.BACKSPACE)
+        val selected = inputTarget.getSelectedText()
+        if (!selected.isNullOrEmpty()) {
+            applyTextChange(deleteCount = 1, deletedText = selected, commitText = "")
+            _uiState.update { it.copy(pendingVisualE = false) }
+            refreshSuggestions()
+            return
+        }
+        val before = inputTarget.getTextBeforeCursor(64)
+        if (before.isEmpty()) return
+        var idx = before.length
+        // Skip trailing spaces first
+        while (idx > 0 && before[idx - 1].isWhitespace()) idx--
+        // Delete back to previous whitespace or start (respecting Myanmar punctuation)
+        while (idx > 0 && !before[idx - 1].isWhitespace() && before[idx - 1] != '။' && before[idx - 1] != '၊') {
+            idx--
+        }
+        val deleteCount = (before.length - idx).coerceAtLeast(1)
+        val removed = before.takeLast(deleteCount)
+        applyTextChange(deleteCount = deleteCount, deletedText = removed, commitText = "")
+        val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(_uiState.value.mode)
+        _uiState.update { it.copy(pendingVisualE = false, shifted = if (autoCap) true else it.shifted) }
+        refreshSuggestions()
+    }
+
     fun destroy() {
         suggestionJob?.cancel()
         translateJob?.cancel()

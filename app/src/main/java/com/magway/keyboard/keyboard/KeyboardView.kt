@@ -57,11 +57,13 @@ import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FrontHand
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardCapslock
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocalFlorist
@@ -109,10 +111,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.res.Configuration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -130,6 +134,7 @@ import com.magway.keyboard.engine.VoiceState
 import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.settings.KeyboardSettings
 import com.magway.keyboard.theme.DecorationLayer
+import com.magway.keyboard.theme.EmbossedKeycapOverlay
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
 import com.magway.keyboard.theme.KeyboardBackdropSurface
@@ -138,6 +143,7 @@ import com.magway.keyboard.theme.KeycapGlossOverlay
 import com.magway.keyboard.theme.StyledKeyLabel
 import com.magway.keyboard.theme.ThemeDecorationsOverlay
 import com.magway.keyboard.theme.ThemeFontWeight
+import com.magway.keyboard.theme.computeKeycapBevelColor
 import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
 import androidx.compose.ui.graphics.SolidColor
@@ -160,6 +166,7 @@ fun MagwayKeyboardView(
     voiceCapability: VoiceCapabilityInfo = VoiceCapabilityInfo(),
     onKeyPressed: (KeyModel, String?) -> Unit,
     onBackspaceRepeat: () -> Unit,
+    onDeleteWordBackward: () -> Unit = {},
     onSuggestionClick: (String) -> Unit,
     onEmojiClick: (String) -> Unit,
     onToggleFavoriteEmoji: (String) -> Unit = {},
@@ -280,14 +287,19 @@ fun MagwayKeyboardView(
             } else {
                 emptyList()
             }
+            val hasCompactNumberRow = settings.numberRowEnabled &&
+                uiState.mode != KeyboardMode.SYMBOLS_1 &&
+                uiState.mode != KeyboardMode.SYMBOLS_2
             val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             val bodyHeight = when {
                 isLandscape && uiState.activePanel == ActivePanel.KEYS && keyRows.size >= 5 ->
                     (theme.keyboardHeightDp * 0.72f).coerceIn(185f, 215f).dp
                 isLandscape ->
                     (theme.keyboardHeightDp * 0.68f).coerceIn(165f, 200f).dp
+                uiState.activePanel == ActivePanel.KEYS && hasCompactNumberRow && keyRows.size >= 6 ->
+                    (theme.keyboardHeightDp * 1.18f).coerceIn(290f, 365f).dp
                 uiState.activePanel == ActivePanel.KEYS && keyRows.size >= 5 ->
-                    (theme.keyboardHeightDp * 1.12f).coerceIn(272f, 345f).dp
+                    (theme.keyboardHeightDp * 1.10f).coerceIn(268f, 340f).dp
                 else ->
                     theme.keyboardHeightDp.dp
             }
@@ -325,9 +337,15 @@ fun MagwayKeyboardView(
                         ) {
                             val rowSpacing = if (isLandscape) (theme.keySpacingDp * 0.85f).coerceAtLeast(2.5f).dp else (theme.keySpacingDp * 1.15f).dp
                             val totalSpacing = rowSpacing * (rows.size - 1)
-                            val rawRowHeight = (maxHeight - totalSpacing) / rows.size
-                            val rowHeight = rawRowHeight * theme.keySizeScale.coerceIn(0.88f, 1.05f)
-                            val isCompactRow = isLandscape || rowHeight < 42.dp
+                            val totalWeightUnits = if (hasCompactNumberRow && rows.size > 1) {
+                                0.72f + (rows.size - 1).toFloat()
+                            } else {
+                                rows.size.toFloat()
+                            }
+                            val baseRowHeight = (maxHeight - totalSpacing) / totalWeightUnits
+                            val letterRowHeight = baseRowHeight * theme.keySizeScale.coerceIn(0.88f, 1.05f)
+                            val numberRowHeight = (baseRowHeight * 0.72f).coerceIn(30.dp, 40.dp)
+                            val isCompactRow = isLandscape || letterRowHeight < 42.dp
 
                             Column(
                                 modifier = Modifier.fillMaxSize(),
@@ -365,11 +383,17 @@ fun MagwayKeyboardView(
                                 }
                             }
 
-                            rows.forEach { row ->
+                            rows.forEachIndexed { rowIndex, row ->
+                                val isCompactNumRow = hasCompactNumberRow && rowIndex == 0
+                                val currentRowHeight = when {
+                                    uiState.mode == KeyboardMode.SYMBOLS_1 -> (letterRowHeight - 6.dp).coerceAtLeast(32.dp)
+                                    isCompactNumRow -> numberRowHeight
+                                    else -> letterRowHeight
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(if (uiState.mode == KeyboardMode.SYMBOLS_1) (rowHeight - 6.dp).coerceAtLeast(32.dp) else rowHeight),
+                                        .height(currentRowHeight),
                                     horizontalArrangement = Arrangement.spacedBy(theme.keySpacingDp.dp)
                                 ) {
                                     row.forEach { key ->
@@ -378,12 +402,15 @@ fun MagwayKeyboardView(
                                             theme = theme,
                                             uiState = uiState,
                                             settings = settings,
-                                            isCompactRow = isCompactRow,
+                                            isCompactRow = isCompactRow || isCompactNumRow,
                                             modifier = Modifier
                                                 .weight(key.weight)
                                                 .fillMaxHeight(),
                                             onPress = { alt -> onKeyPressed(key, alt) },
                                             onBackspaceRepeat = onBackspaceRepeat,
+                                            onDeleteWordBackward = onDeleteWordBackward,
+                                            onCursorLeft = onCursorLeft,
+                                            onCursorRight = onCursorRight,
                                             onSpaceLongPress = onSpaceLongPress,
                                             onSpaceSwipeLanguage = onSpaceSwipeLanguage,
                                             onLanguageLongPress = { onTogglePanel(ActivePanel.LANGUAGE_PICKER) }
@@ -736,11 +763,38 @@ private fun ToolbarIconChip(
     accentColor: Color,
     onClick: () -> Unit
 ) {
+    val isLightText = textColor.luminance() > 0.55f
+    val chipBg = when {
+        active -> accentColor.copy(alpha = 0.28f)
+        isLightText -> Color.White.copy(alpha = 0.14f)
+        else -> Color.White.copy(alpha = 0.62f)
+    }
+    val chipBevel = when {
+        active -> accentColor.copy(alpha = 0.45f)
+        isLightText -> Color.Black.copy(alpha = 0.34f)
+        else -> Color(0xFF94A3B8).copy(alpha = 0.38f)
+    }
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(38.dp)
+            .shadow(if (active) 4.dp else 2.dp, CircleShape)
             .clip(CircleShape)
-            .background(if (active) accentColor.copy(alpha = 0.25f) else Color.Transparent)
+            .background(chipBevel)
+            .padding(bottom = 1.6.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        chipBg.copy(alpha = (chipBg.alpha + 0.14f).coerceAtMost(1f)),
+                        chipBg
+                    )
+                )
+            )
+            .border(
+                width = 0.8.dp,
+                color = if (active) accentColor.copy(alpha = 0.72f) else Color.White.copy(alpha = if (isLightText) 0.22f else 0.78f),
+                shape = CircleShape
+            )
             .clickable(onClick = onClick)
             .testTag("toolbar_${contentDescription.lowercase().replace(' ', '_')}"),
         contentAlignment = Alignment.Center
@@ -748,8 +802,8 @@ private fun ToolbarIconChip(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) accentColor else textColor.copy(alpha = 0.85f),
-            modifier = Modifier.size(20.dp)
+            tint = if (active) accentColor else textColor.copy(alpha = 0.88f),
+            modifier = Modifier.size(19.dp)
         )
     }
 }
@@ -764,6 +818,9 @@ private fun KeyboardKeyButton(
     modifier: Modifier = Modifier,
     onPress: (String?) -> Unit,
     onBackspaceRepeat: () -> Unit,
+    onDeleteWordBackward: () -> Unit,
+    onCursorLeft: () -> Unit,
+    onCursorRight: () -> Unit,
     onSpaceLongPress: () -> Unit,
     onSpaceSwipeLanguage: (Int) -> Unit,
     onLanguageLongPress: () -> Unit
@@ -771,6 +828,7 @@ private fun KeyboardKeyButton(
     var isPressed by remember { mutableStateOf(false) }
     var showAlternatesPopup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
 
     val targetScale = when {
         !isPressed || settings.reducedMotion || settings.performanceMode || !settings.keyPressAnimationEnabled -> 1f
@@ -874,18 +932,20 @@ private fun KeyboardKeyButton(
     }
     val effectiveGloss = if (settings.performanceMode) 0f else (keyOverride?.glossIntensity ?: theme.keyGlossIntensity)
 
-    val gestureModifier = if (key.type == KeyType.SPACE) {
-        Modifier.pointerInput(key, settings.longPressDurationMs, settings.enabledLanguages) {
+    val gestureModifier = when (key.type) {
+        // Gboard behavior: Spacebar horizontal drag = smooth cursor trackpad; long-press = language picker
+        KeyType.SPACE -> Modifier.pointerInput(key, settings.longPressDurationMs, settings.vibrationEnabled) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 isPressed = true
-                val startX = down.position.x
-                var totalDx = 0f
-                var swiped = false
+                var lastStepX = down.position.x
+                var totalMoved = 0f
+                var cursorMoved = false
                 var longPressed = false
+                val stepPx = 26f
                 val longPressJob = scope.launch {
                     delay(settings.longPressDurationMs.toLong())
-                    if (!swiped) {
+                    if (!cursorMoved) {
                         longPressed = true
                         isPressed = false
                         onSpaceLongPress()
@@ -894,81 +954,140 @@ private fun KeyboardKeyButton(
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) {
-                        break
-                    }
-                    totalDx = change.position.x - startX
-                    if (abs(totalDx) > 48f && !swiped && !longPressed) {
-                        swiped = true
+                    if (!change.pressed) break
+                    val dxFromStep = change.position.x - lastStepX
+                    totalMoved += abs(dxFromStep)
+                    if (!longPressed && abs(dxFromStep) >= stepPx) {
+                        cursorMoved = true
                         longPressJob.cancel()
-                        isPressed = false
-                        if (settings.enabledLanguages.size > 1) {
-                            onSpaceSwipeLanguage(if (totalDx > 0) 1 else -1)
+                        val steps = (dxFromStep / stepPx).toInt()
+                        if (steps != 0) {
+                            repeat(abs(steps).coerceAtMost(4)) {
+                                if (steps > 0) onCursorRight() else onCursorLeft()
+                            }
+                            if (settings.vibrationEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            lastStepX += steps * stepPx
+                            change.consume()
                         }
+                    } else if (!cursorMoved && totalMoved > 20f) {
+                        longPressJob.cancel()
                     }
                 }
                 longPressJob.cancel()
                 isPressed = false
-                if (!swiped && !longPressed) {
+                if (!cursorMoved && !longPressed) {
                     onPress(null)
                 }
             }
         }
-    } else {
-        Modifier.pointerInput(key, uiState.mode, uiState.shifted, settings.longPressDurationMs) {
-            detectTapGestures(
-                onPress = {
-                    isPressed = true
-                    var repeatJob: kotlinx.coroutines.Job? = null
-                    if (key.type == KeyType.BACKSPACE) {
-                        repeatJob = scope.launch {
-                            delay(settings.longPressDurationMs.toLong())
-                            while (true) {
-                                onBackspaceRepeat()
-                                delay(55L)
-                            }
+        // Gboard behavior: Backspace swipe-left = delete word; hold = accelerating delete repeat
+        KeyType.BACKSPACE -> Modifier.pointerInput(key, settings.longPressDurationMs, settings.vibrationEnabled) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                isPressed = true
+                val startX = down.position.x
+                var deletedWord = false
+                var repeatCount = 0
+                val repeatJob = scope.launch {
+                    delay(settings.longPressDurationMs.toLong())
+                    while (!deletedWord) {
+                        onBackspaceRepeat()
+                        repeatCount++
+                        val nextDelay = when {
+                            repeatCount > 16 -> 32L
+                            repeatCount > 8 -> 48L
+                            else -> 72L
                         }
-                    }
-                    val released = tryAwaitRelease()
-                    repeatJob?.cancel()
-                    isPressed = false
-                    if (released && !showAlternatesPopup) {
-                        onPress(null)
-                    }
-                },
-                onLongPress = {
-                    isPressed = false
-                    when {
-                        key.longPressOptions.isNotEmpty() -> showAlternatesPopup = true
-                        key.type == KeyType.LANGUAGE_SWITCH -> onLanguageLongPress()
+                        delay(nextDelay)
                     }
                 }
-            )
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    val dx = change.position.x - startX
+                    if (dx <= -56f && !deletedWord) {
+                        deletedWord = true
+                        repeatJob.cancel()
+                        onDeleteWordBackward()
+                        if (settings.vibrationEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        change.consume()
+                    }
+                }
+                repeatJob.cancel()
+                isPressed = false
+                if (!deletedWord && repeatCount == 0) {
+                    onPress(null)
+                }
+            }
+        }
+        // Snappy zero-lag frame-0 press feedback & crisp long-press alternates popup for all other keys
+        else -> Modifier.pointerInput(key, uiState.mode, uiState.shifted, settings.longPressDurationMs) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                isPressed = true
+                var longPressed = false
+                val longPressJob = scope.launch {
+                    delay(settings.longPressDurationMs.toLong())
+                    when {
+                        key.longPressOptions.isNotEmpty() -> {
+                            longPressed = true
+                            isPressed = false
+                            showAlternatesPopup = true
+                        }
+                        key.type == KeyType.LANGUAGE_SWITCH -> {
+                            longPressed = true
+                            isPressed = false
+                            onLanguageLongPress()
+                        }
+                    }
+                }
+                var cancelled = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    if (abs(change.position.x - down.position.x) > size.width * 1.4f ||
+                        abs(change.position.y - down.position.y) > size.height * 1.6f
+                    ) {
+                        cancelled = true
+                        break
+                    }
+                }
+                longPressJob.cancel()
+                isPressed = false
+                if (!cancelled && !longPressed && !showAlternatesPopup) {
+                    onPress(null)
+                }
+            }
         }
     }
 
     val isLightKeycap = unpressedColor.luminance() > 0.55f
+    val bottomBevelLipDp = if (settings.performanceMode || !settings.keyShadowEnabled) 0.dp else {
+        theme.keyDepth3dDp.coerceIn(0f, 6f).dp
+    }
+    val activeLipDp = if (isPressed) 0.dp else bottomBevelLipDp
     val pressOffsetY = if (isPressed && !settings.reducedMotion && !settings.performanceMode && settings.keyPressAnimationEnabled) {
-        3.0f
+        (bottomBevelLipDp.value * 1.35f).coerceIn(2.0f, 5.5f)
     } else {
         0f
     }
-    val bottomBevelLipDp = if (settings.performanceMode || !settings.keyShadowEnabled || isPressed) 0.dp else {
-        theme.keyDepth3dDp.coerceIn(0f, 6f).dp
-    }
+    val resolvedBorderColor = Color(keyOverride?.borderColor ?: theme.keyBorderColor)
     val bevelLipColor = when {
         isPressed || !settings.keyShadowEnabled || settings.performanceMode || bottomBevelLipDp <= 0.dp -> Color.Transparent
-        isEnter -> Color(
-            red = (unpressedColor.red * 0.70f).coerceIn(0f, 1f),
-            green = (unpressedColor.green * 0.70f).coerceIn(0f, 1f),
-            blue = (unpressedColor.blue * 0.76f).coerceIn(0f, 1f),
-            alpha = 1f
+        else -> computeKeycapBevelColor(
+            faceColor = unpressedColor,
+            borderOverride = keyOverride?.borderColor?.let { Color(it) },
+            isEnter = isEnter,
+            shadowIntensity = theme.shadowIntensity
         )
-        keyOverride?.borderColor != null -> Color(keyOverride.borderColor).copy(alpha = 0.72f)
-        isLightKeycap -> Color(0xFF94A3B8).copy(alpha = (0.36f + theme.shadowIntensity * 0.22f).coerceIn(0.30f, 0.56f))
-        else -> Color.Black.copy(alpha = (0.34f + theme.shadowIntensity * 0.24f).coerceIn(0.28f, 0.56f))
     }
-    val resolvedBorderColor = Color(keyOverride?.borderColor ?: theme.keyBorderColor)
+    val pressGlowColor = Color(theme.pressedKeyColor)
 
     Box(
         modifier = modifier
@@ -978,19 +1097,22 @@ private fun KeyboardKeyButton(
                 translationY = pressOffsetY
             }
             .shadow(
-                elevation = if (isPressed) 0.dp else shadowDp,
+                elevation = if (isPressed) (if (theme.pressAnimation == KeyPressAnimationStyle.GLOW_FLASH || theme.pressAnimation == KeyPressAnimationStyle.NEON_PULSE) 8.dp else 1.dp) else shadowDp,
                 shape = cornerShape,
-                ambientColor = if (isLightKeycap) Color(0xFF475569).copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.36f),
-                spotColor = if (isLightKeycap) Color(0xFF334155).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.48f)
+                ambientColor = if (isPressed) pressGlowColor.copy(alpha = 0.55f) else if (isLightKeycap) Color(0xFF475569).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
+                spotColor = if (isPressed) pressGlowColor.copy(alpha = 0.65f) else if (isLightKeycap) Color(0xFF334155).copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.56f)
             )
             .clip(cornerShape)
             .background(bevelLipColor)
-            .padding(bottom = bottomBevelLipDp)
+            .padding(bottom = activeLipDp)
             .clip(cornerShape)
             .background(
                 Brush.verticalGradient(
                     colors = if (isPressed && !isEnter) {
-                        listOf(baseColor, baseColor)
+                        listOf(
+                            baseColor.copy(alpha = (baseColor.alpha + 0.14f).coerceAtMost(1f)),
+                            baseColor
+                        )
                     } else if (theme.isGlassEnabled && !settings.performanceMode) {
                         listOf(
                             unpressedColor.copy(alpha = (unpressedColor.alpha + 0.12f).coerceAtMost(1f)),
@@ -1006,20 +1128,21 @@ private fun KeyboardKeyButton(
                 )
             )
             .border(
-                width = borderStrokeWidth,
+                width = if (isPressed) (borderStrokeWidth + 0.6.dp) else borderStrokeWidth,
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         when {
                             settings.highContrastMode -> Color.White.copy(alpha = 0.65f)
-                            isPressed -> Color(theme.accentColor).copy(alpha = 0.72f)
+                            isPressed -> pressGlowColor.copy(alpha = 0.92f)
                             keyOverride?.borderColor != null -> resolvedBorderColor
-                            isLightKeycap -> Color.White.copy(alpha = 0.90f)
-                            else -> Color.White.copy(alpha = 0.32f)
+                            isLightKeycap -> Color.White.copy(alpha = 0.94f)
+                            else -> Color.White.copy(alpha = 0.36f)
                         },
                         when {
+                            isPressed -> Color(theme.accentColor).copy(alpha = 0.85f)
                             keyOverride?.borderColor != null -> resolvedBorderColor
-                            theme.keyShape == KeyShapeStyle.TACTILE_BEVEL -> resolvedBorderColor.copy(alpha = 0.85f)
-                            else -> resolvedBorderColor.copy(alpha = if (isLightKeycap) 0.80f else 0.58f)
+                            theme.keyShape == KeyShapeStyle.TACTILE_BEVEL -> resolvedBorderColor.copy(alpha = 0.88f)
+                            else -> resolvedBorderColor.copy(alpha = if (isLightKeycap) 0.82f else 0.62f)
                         }
                     )
                 ),
@@ -1047,8 +1170,14 @@ private fun KeyboardKeyButton(
                     .graphicsLayer { alpha = theme.keyOpacity.coerceIn(0.35f, 1f) }
             )
         }
-        if (effectiveGloss > 0.02f && !isPressed) {
-            KeycapGlossOverlay(intensity = effectiveGloss, modifier = Modifier.matchParentSize())
+        if (!settings.performanceMode && (effectiveGloss > 0.02f || isPressed)) {
+            EmbossedKeycapOverlay(
+                intensity = effectiveGloss,
+                isLightKey = isLightKeycap && !isEnter,
+                isPressed = isPressed,
+                accentColor = pressGlowColor,
+                modifier = Modifier.matchParentSize()
+            )
         }
         if (isSpace && !settings.performanceMode && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
             ThemeDecorationsOverlay(
@@ -1126,18 +1255,25 @@ private fun KeyboardKeyButton(
             }
         }
 
-        val showHint = settings.secondaryLabelsEnabled && !key.hintLabel.isNullOrEmpty() && key.type == KeyType.CHARACTER
+        val hintText = key.hintLabel.orEmpty()
+        val isDigitHint = hintText.length == 1 && hintText[0] in '0'..'9'
+        val isDigitKey = key.label.length == 1 && (key.label[0] in '0'..'9' || key.label[0] in '၀'..'၉')
+        val hideRedundantDigitHint = isDigitHint && (isDigitKey || settings.numberRowEnabled)
+        val showHint = settings.secondaryLabelsEnabled &&
+            hintText.isNotEmpty() &&
+            key.type == KeyType.CHARACTER &&
+            !hideRedundantDigitHint
         if (showHint) {
             Text(
-                text = key.hintLabel.orEmpty(),
-                color = secTextColor.copy(alpha = if (settings.highContrastMode) 0.85f else 0.58f),
-                fontSize = settings.secondaryLabelSizeSp.coerceAtMost(9.5f).sp,
-                lineHeight = 10.sp,
+                text = hintText,
+                color = secTextColor.copy(alpha = if (settings.highContrastMode) 0.78f else 0.36f),
+                fontSize = settings.secondaryLabelSizeSp.coerceAtMost(8.0f).sp,
+                lineHeight = 8.5.sp,
                 fontFamily = LocalKeyboardFontFamily.current,
                 maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 1.5.dp, end = 2.5.dp)
+                    .padding(top = 1.5.dp, end = 3.dp)
             )
         }
 
@@ -1148,12 +1284,31 @@ private fun KeyboardKeyButton(
                 tint = textColor,
                 modifier = Modifier.size(20.dp)
             )
-            KeyType.SHIFT -> Icon(
-                imageVector = Icons.Rounded.KeyboardCapslock,
-                contentDescription = "Shift",
-                tint = textColor,
-                modifier = Modifier.size(22.dp)
-            )
+            KeyType.SHIFT -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = when {
+                        uiState.capsLock -> Icons.Rounded.KeyboardCapslock
+                        uiState.shifted -> Icons.Rounded.ArrowUpward
+                        else -> Icons.Rounded.KeyboardArrowUp
+                    },
+                    contentDescription = if (uiState.capsLock) "Caps Lock" else "Shift",
+                    tint = textColor,
+                    modifier = Modifier.size(22.dp)
+                )
+                if (uiState.capsLock) {
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(14.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(Color(theme.accentColor))
+                    )
+                }
+            }
             KeyType.LANGUAGE_SWITCH -> Icon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = "Switch Language",
@@ -1215,8 +1370,8 @@ private fun KeyboardKeyButton(
                     textEffect = if (settings.performanceMode) com.magway.keyboard.theme.TextEffectConfig() else theme.textEffect,
                     textAlign = TextAlign.Center,
                     modifier = when {
-                        showHint && isCompactRow -> Modifier.padding(top = 2.dp)
-                        showHint -> Modifier.padding(top = 5.dp)
+                        showHint && isCompactRow -> Modifier.padding(top = 1.dp)
+                        showHint -> Modifier.padding(top = 2.dp)
                         isMyanmarMark -> Modifier.padding(bottom = 1.dp)
                         else -> Modifier
                     }

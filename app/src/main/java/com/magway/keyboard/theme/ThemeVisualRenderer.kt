@@ -102,6 +102,127 @@ fun buildAdjustedColorFilter(adj: BackgroundAdjustments): ColorFilter? {
 }
 
 /**
+ * Computes a rich, hue-matched darkened 3D base wall color from the keycap face color
+ * so light cream/ice/pink keys get matching sculpted side/bottom bevels instead of flat gray.
+ */
+fun computeKeycapBevelColor(
+    faceColor: Color,
+    borderOverride: Color? = null,
+    isEnter: Boolean = false,
+    shadowIntensity: Float = 0.55f
+): Color {
+    if (borderOverride != null) {
+        return Color(
+            red = (borderOverride.red * 0.78f).coerceIn(0f, 1f),
+            green = (borderOverride.green * 0.78f).coerceIn(0f, 1f),
+            blue = (borderOverride.blue * 0.84f).coerceIn(0f, 1f),
+            alpha = borderOverride.alpha.coerceIn(0.65f, 1f)
+        )
+    }
+    if (isEnter) {
+        return Color(
+            red = (faceColor.red * 0.68f).coerceIn(0f, 1f),
+            green = (faceColor.green * 0.70f).coerceIn(0f, 1f),
+            blue = (faceColor.blue * 0.78f).coerceIn(0f, 1f),
+            alpha = 1f
+        )
+    }
+    val lum = (faceColor.red * 0.299f + faceColor.green * 0.587f + faceColor.blue * 0.114f)
+    val darkenFactor = when {
+        lum > 0.82f -> (0.76f - shadowIntensity * 0.08f).coerceIn(0.66f, 0.80f)
+        lum > 0.50f -> (0.72f - shadowIntensity * 0.10f).coerceIn(0.58f, 0.74f)
+        else -> (0.58f - shadowIntensity * 0.12f).coerceIn(0.40f, 0.62f)
+    }
+    // Slight cool blue shift on light/white keys gives the crisp porcelain/ice-cloud 3D depth look
+    val coolShiftB = if (lum > 0.78f) 0.055f else 0.015f
+    return Color(
+        red = (faceColor.red * darkenFactor).coerceIn(0f, 1f),
+        green = (faceColor.green * (darkenFactor + 0.015f)).coerceIn(0f, 1f),
+        blue = (faceColor.blue * darkenFactor + coolShiftB).coerceIn(0f, 1f),
+        alpha = (faceColor.alpha.coerceAtLeast(0.72f)).coerceIn(0.72f, 1f)
+    )
+}
+
+/**
+ * Draws the puffy 3D pillow dome highlight, top specular sheen, inner bottom shadow curve,
+ * and glowing press aura matching sculpted jelly/ceramic reference keycaps.
+ */
+@Composable
+fun EmbossedKeycapOverlay(
+    intensity: Float,
+    isLightKey: Boolean,
+    isPressed: Boolean = false,
+    accentColor: Color = Color(0xFF38BDF8),
+    modifier: Modifier = Modifier
+) {
+    val clamped = intensity.coerceIn(0f, 1f)
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+
+        if (isPressed) {
+            // Soft luminous press aura like an illuminated tactile keycap
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accentColor.copy(alpha = if (isLightKey) 0.34f else 0.44f),
+                        accentColor.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.5f, h * 0.5f),
+                    radius = maxOf(w, h) * 0.78f
+                )
+            )
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.52f), Color.Transparent)
+                ),
+                start = Offset(w * 0.14f, h * 0.08f),
+                end = Offset(w * 0.86f, h * 0.08f),
+                strokeWidth = 2.0f
+            )
+            return@Canvas
+        }
+
+        if (clamped <= 0.02f) return@Canvas
+
+        // 1. Pillowy radial upper dome glow (gives the soft 3D cushion curve)
+        val domeAlpha = (if (isLightKey) 0.62f else 0.24f) * (0.45f + clamped * 0.55f)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = domeAlpha.coerceAtMost(0.72f)),
+                    Color.White.copy(alpha = (domeAlpha * 0.25f).coerceAtMost(0.22f)),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.46f, h * 0.20f),
+                radius = maxOf(w, h) * 0.72f
+            )
+        )
+
+        // 2. Crisp upper specular gloss strip
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.0f to Color.White.copy(alpha = (0.46f * clamped).coerceAtMost(0.58f)),
+                0.34f to Color.White.copy(alpha = (0.12f * clamped).coerceAtMost(0.18f)),
+                0.48f to Color.Transparent,
+                1.0f to Color.Transparent
+            )
+        )
+
+        // 3. Soft inner bottom edge ambient occlusion so the face tucks into the 3D base wall
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.76f to Color.Transparent,
+                1.0f to Color.Black.copy(alpha = (if (isLightKey) 0.08f else 0.22f) * (0.6f + clamped * 0.4f))
+            )
+        )
+    }
+}
+
+/**
  * Draws a crisp glossy top specular sheen over a 3D keycap.
  */
 @Composable
@@ -109,19 +230,11 @@ fun KeycapGlossOverlay(
     intensity: Float,
     modifier: Modifier = Modifier
 ) {
-    val clamped = intensity.coerceIn(0f, 1f)
-    if (clamped <= 0.02f) return
-    Box(
+    EmbossedKeycapOverlay(
+        intensity = intensity,
+        isLightKey = true,
+        isPressed = false,
         modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.White.copy(alpha = (0.48f * clamped).coerceAtMost(0.62f)),
-                    0.38f to Color.White.copy(alpha = (0.14f * clamped).coerceAtMost(0.22f)),
-                    0.50f to Color.Transparent,
-                    1.0f to Color.Transparent
-                )
-            )
     )
 }
 

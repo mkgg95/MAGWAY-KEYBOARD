@@ -1,5 +1,6 @@
 package com.magway.keyboard.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,6 +11,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,12 +33,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.magway.keyboard.theme.DecorationLayer
+import com.magway.keyboard.theme.EmbossedKeycapOverlay
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
 import com.magway.keyboard.theme.KeyboardBackdropSurface
 import com.magway.keyboard.theme.KeycapGlossOverlay
 import com.magway.keyboard.theme.StyledKeyLabel
 import com.magway.keyboard.theme.ThemeDecorationsOverlay
+import com.magway.keyboard.theme.computeKeycapBevelColor
 import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +53,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardCapslock
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.SentimentSatisfiedAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -58,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -806,6 +814,217 @@ fun CompactSwitchRow(
     }
 }
 
+/**
+ * Signature sculpted pill slider used across Settings, Preview, and Theme Editor Studio.
+ * Replaces the stock Material line+dot slider with a recessed groove track, gradient fill,
+ * precision tick dots, and a dual-grip tactile fader thumb that lifts with spring motion.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MagwaySlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    steps: Int = 0,
+    compact: Boolean = false,
+    showTicks: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+    onActiveChange: ((Boolean) -> Unit)? = null
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isActive = isDragged || isPressed
+
+    LaunchedEffect(isActive) {
+        onActiveChange?.invoke(isActive)
+    }
+
+    val thumbScale by animateFloatAsState(
+        targetValue = if (isActive) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        label = "magway_slider_thumb_scale"
+    )
+    val thumbElevation by animateDpAsState(
+        targetValue = if (isActive) 10.dp else 4.dp,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 450f),
+        label = "magway_slider_thumb_elevation"
+    )
+    val activeTrackHeight by animateDpAsState(
+        targetValue = when {
+            compact && isActive -> 10.dp
+            compact -> 8.dp
+            isActive -> 13.dp
+            else -> 11.dp
+        },
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 450f),
+        label = "magway_slider_track_height"
+    )
+
+    val thumbWidth = if (compact) 24.dp else 28.dp
+    val thumbHeight = if (compact) 20.dp else 23.dp
+    val thumbCorner = if (compact) 8.dp else 9.dp
+    val gripHeight = if (compact) 7.dp else 9.dp
+
+    Slider(
+        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        enabled = enabled,
+        steps = steps,
+        interactionSource = interactionSource,
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = modifier.fillMaxWidth(),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = thumbScale
+                        scaleY = thumbScale
+                    }
+                    .size(width = thumbWidth, height = thumbHeight)
+                    .shadow(
+                        elevation = if (enabled) thumbElevation else 0.dp,
+                        shape = RoundedCornerShape(thumbCorner),
+                        ambientColor = colorScheme.primary.copy(alpha = 0.35f),
+                        spotColor = colorScheme.primary.copy(alpha = 0.45f)
+                    )
+                    .clip(RoundedCornerShape(thumbCorner))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                colorScheme.surface,
+                                colorScheme.surfaceContainerLow
+                            )
+                        )
+                    )
+                    .border(
+                        width = if (isActive) 2.dp else 1.5.dp,
+                        color = if (enabled) {
+                            if (isActive) colorScheme.primary else colorScheme.primary.copy(alpha = 0.75f)
+                        } else {
+                            colorScheme.outline
+                        },
+                        shape = RoundedCornerShape(thumbCorner)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                // Soft upper specular reflection on the fader knob
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .align(Alignment.TopCenter)
+                        .background(Color.White.copy(alpha = 0.45f))
+                )
+                // Dual tactile grip lines
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(2) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(gripHeight)
+                                .clip(CircleShape)
+                                .background(
+                                    if (enabled) {
+                                        if (isActive) colorScheme.primary else colorScheme.primary.copy(alpha = 0.65f)
+                                    } else {
+                                        colorScheme.outline
+                                    }
+                                )
+                        )
+                    }
+                }
+            }
+        },
+        track = { sliderState ->
+            val span = (sliderState.valueRange.endInclusive - sliderState.valueRange.start)
+                .takeIf { it > 0f } ?: 1f
+            val fraction = ((sliderState.value - sliderState.valueRange.start) / span)
+                .coerceIn(0f, 1f)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(activeTrackHeight)
+                    .clip(CircleShape)
+                    .background(colorScheme.surfaceContainerHigh)
+                    .border(
+                        width = 0.8.dp,
+                        color = colorScheme.outline.copy(alpha = 0.50f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (showTicks) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(5) {
+                            Box(
+                                modifier = Modifier
+                                    .size(if (compact) 2.5.dp else 3.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
+                            )
+                        }
+                    }
+                }
+
+                if (fraction > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = if (enabled) {
+                                        listOf(
+                                            colorScheme.primary,
+                                            colorScheme.secondary
+                                        )
+                                    } else {
+                                        listOf(
+                                            colorScheme.outline,
+                                            colorScheme.outline.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                )
+                            )
+                    ) {
+                        // Delicate glossy highlight across the top edge of the active fill
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(activeTrackHeight * 0.36f)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.38f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
+
 @Composable
 fun CompactSliderRow(
     title: String,
@@ -816,6 +1035,23 @@ fun CompactSliderRow(
     subtitle: String? = null,
     showDivider: Boolean = false
 ) {
+    var isDragging by remember { mutableStateOf(false) }
+    val badgeBg by animateColorAsState(
+        targetValue = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        animationSpec = tween(160),
+        label = "slider_badge_bg"
+    )
+    val badgeFg by animateColorAsState(
+        targetValue = if (isDragging) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+        animationSpec = tween(160),
+        label = "slider_badge_fg"
+    )
+    val badgeScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "slider_badge_scale"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -841,16 +1077,35 @@ fun CompactSliderRow(
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = valueLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = badgeScale
+                        scaleY = badgeScale
+                    }
+                    .clip(CircleShape)
+                    .background(badgeBg)
+                    .border(
+                        width = 0.8.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDragging) 0.5f else 0.2f),
+                        shape = CircleShape
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = valueLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeFg
+                )
+            }
         }
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
+        Spacer(modifier = Modifier.height(2.dp))
+        MagwaySlider(
+            value = value,
             onValueChange = onValueChange,
-            valueRange = range
+            valueRange = range,
+            onActiveChange = { isDragging = it }
         )
         if (showDivider) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
@@ -1148,15 +1403,18 @@ fun MiniKeyboardPreview(
                                 else -> textCol
                             }
                             val capBorder = Color(ov?.borderColor ?: theme.keyBorderColor)
-                            val capLip = if (isEnter) {
-                                Color(red = capTop.red * 0.7f, green = capTop.green * 0.7f, blue = capTop.blue * 0.76f, alpha = 1f)
-                            } else if (ov?.borderColor != null) {
-                                capBorder.copy(alpha = 0.72f)
-                            } else bevelLipCol
+                            val capLip = computeKeycapBevelColor(
+                                faceColor = capTop,
+                                borderOverride = ov?.borderColor?.let { Color(it) },
+                                isEnter = isEnter,
+                                shadowIntensity = theme.shadowIntensity
+                            )
+                            val capIsLight = capTop.luminance() > 0.55f
                             Box(
                                 modifier = Modifier
                                     .weight(key.weight)
                                     .fillMaxSize()
+                                    .shadow((theme.shadowIntensity * 2.0f).dp, shape)
                                     .clip(shape)
                                     .background(capLip)
                                     .padding(bottom = miniKeyLipDp)
@@ -1164,14 +1422,19 @@ fun MiniKeyboardPreview(
                                     .background(Brush.verticalGradient(listOf(capTop, capBot)))
                                     .border(
                                         width = (ov?.borderWidthDp ?: theme.keyBorderWidthDp).coerceIn(0.4f, 1.3f).dp,
-                                        color = if (isLightTheme && !isEnter && ov?.borderColor == null) Color.White.copy(alpha = 0.85f) else capBorder.copy(alpha = 0.72f),
+                                        color = if (capIsLight && !isEnter && ov?.borderColor == null) Color.White.copy(alpha = 0.88f) else capBorder.copy(alpha = 0.72f),
                                         shape = shape
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val effGloss = ov?.glossIntensity ?: theme.keyGlossIntensity
-                                if (effGloss > 0.05f) {
-                                    KeycapGlossOverlay(intensity = effGloss, modifier = Modifier.matchParentSize())
+                                if (effGloss > 0.04f) {
+                                    EmbossedKeycapOverlay(
+                                        intensity = effGloss,
+                                        isLightKey = capIsLight && !isEnter,
+                                        isPressed = false,
+                                        modifier = Modifier.matchParentSize()
+                                    )
                                 }
                                 if (isSpace && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
                                     ThemeDecorationsOverlay(
@@ -1925,17 +2188,14 @@ fun InteractiveKeyboardPreview(
                                 val resolvedBorder = Color(ov?.borderColor ?: theme.keyBorderColor)
                                 val previewLipColor = when {
                                     isPressed || theme.keyDepth3dDp <= 0.1f -> Color.Transparent
-                                    isEnter -> Color(
-                                        red = (bgTop.red * 0.70f).coerceIn(0f, 1f),
-                                        green = (bgTop.green * 0.70f).coerceIn(0f, 1f),
-                                        blue = (bgTop.blue * 0.76f).coerceIn(0f, 1f),
-                                        alpha = 1f
+                                    else -> computeKeycapBevelColor(
+                                        faceColor = bgTop,
+                                        borderOverride = ov?.borderColor?.let { Color(it) },
+                                        isEnter = isEnter,
+                                        shadowIntensity = theme.shadowIntensity
                                     )
-                                    ov?.borderColor != null -> resolvedBorder.copy(alpha = 0.72f)
-                                    isLightPreviewKey -> Color(0xFF94A3B8).copy(alpha = 0.45f)
-                                    else -> Color.Black.copy(alpha = 0.44f)
                                 }
-                                val previewLipDp = if (isPressed) 0.dp else (theme.keyDepth3dDp * 0.72f).coerceIn(0f, 4.2f).dp
+                                val previewLipDp = if (isPressed) 0.dp else (theme.keyDepth3dDp * 0.82f).coerceIn(0f, 4.6f).dp
                                 val keyShape = resolveKeyShape(
                                     style = theme.keyShape,
                                     cornerRadiusDp = ov?.cornerRadiusDp ?: theme.cornerRadiusDp,
@@ -2037,8 +2297,14 @@ fun InteractiveKeyboardPreview(
                                             modifier = Modifier.matchParentSize()
                                         )
                                     }
-                                    if (effGloss > 0.02f && !isPressed) {
-                                        KeycapGlossOverlay(intensity = effGloss, modifier = Modifier.matchParentSize())
+                                    if (effGloss > 0.02f || isPressed) {
+                                        EmbossedKeycapOverlay(
+                                            intensity = effGloss,
+                                            isLightKey = isLightPreviewKey && !isEnter,
+                                            isPressed = isPressed,
+                                            accentColor = Color(theme.pressedKeyColor),
+                                            modifier = Modifier.matchParentSize()
+                                        )
                                     }
                                     if (isSpace && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
                                         ThemeDecorationsOverlay(

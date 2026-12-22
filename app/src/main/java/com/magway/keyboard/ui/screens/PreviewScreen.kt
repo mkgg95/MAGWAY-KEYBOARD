@@ -40,7 +40,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -78,6 +77,7 @@ import com.magway.keyboard.keyboard.MagwayKeyboardView
 import com.magway.keyboard.settings.KeyboardSettings
 import com.magway.keyboard.theme.KeyboardTheme
 import com.magway.keyboard.ui.LocalAppStrings
+import com.magway.keyboard.ui.components.MagwaySlider
 import com.magway.keyboard.ui.components.ProductSurfaceCard
 import com.magway.keyboard.ui.theme.StatusSuccess
 import kotlinx.coroutines.launch
@@ -400,23 +400,48 @@ fun KeyboardPreviewScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (strings.isEnglish) "Height: ${settings.keyboardHeightDp.roundToInt()} dp" else "အမြင့်: ${settings.keyboardHeightDp.roundToInt()} dp",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Text(
-                        text = if (strings.isEnglish) "Number Row" else "ဂဏန်းတန်း",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Switch(
-                        checked = settings.numberRowEnabled,
-                        onCheckedChange = onToggleNumberRow
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "Height" else "ကီးဘုတ်အမြင့်",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                                .border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "${settings.keyboardHeightDp.roundToInt()} dp",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "Number Row" else "ဂဏန်းတန်း",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Switch(
+                            checked = settings.numberRowEnabled,
+                            onCheckedChange = onToggleNumberRow
+                        )
+                    }
                 }
-                Slider(
+                MagwaySlider(
                     value = settings.keyboardHeightDp.coerceIn(215f, 325f),
                     onValueChange = onHeightChange,
-                    valueRange = 215f..325f
+                    valueRange = 215f..325f,
+                    compact = true
                 )
             }
         }
@@ -598,6 +623,7 @@ fun KeyboardPreviewScreen(
             voiceCapability = voiceCapability,
             onKeyPressed = previewController::onKeyPressed,
             onBackspaceRepeat = previewController::handleBackspaceRepeat,
+            onDeleteWordBackward = previewController::handleDeleteWordBackward,
             onSuggestionClick = previewController::commitSuggestion,
             onEmojiClick = previewController::commitEmoji,
             onToggleFavoriteEmoji = previewController::toggleFavoriteEmoji,
