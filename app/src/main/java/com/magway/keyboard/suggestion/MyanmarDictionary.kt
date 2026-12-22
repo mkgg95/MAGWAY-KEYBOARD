@@ -81,4 +81,6 @@ class MyanmarDictionary(private val context: Context) {
         if (!isLoaded || word.isEmpty()) return false
         return loadedWords.contains(word)
     }
+
+    fun allWords(): List<String> = if (isLoaded) loadedWords else emptyList()
 }

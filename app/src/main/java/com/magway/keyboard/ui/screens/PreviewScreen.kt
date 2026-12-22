@@ -673,6 +673,8 @@ fun KeyboardPreviewScreen(
             onPullTextForTranslate = { previewController.pullTextForTranslate(autoRunIfNonEmpty = true) },
             onRunTranslate = { previewController.runTranslate() },
             onInsertTranslatedText = { previewController.insertTranslatedText(it) },
+            onGlidePreview = previewController::previewGlidePath,
+            onCommitGlide = previewController::commitGlidePath,
             applySystemNavPadding = false
         )
     }

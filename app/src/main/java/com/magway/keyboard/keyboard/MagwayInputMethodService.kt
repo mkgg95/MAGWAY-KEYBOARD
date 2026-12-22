@@ -155,7 +155,9 @@ class MagwayInputMethodService :
                     onTranslateInputChange = controller::setTranslateInput,
                     onPullTextForTranslate = { controller.pullTextForTranslate(autoRunIfNonEmpty = true) },
                     onRunTranslate = { controller.runTranslate() },
-                    onInsertTranslatedText = { controller.insertTranslatedText(it) }
+                    onInsertTranslatedText = { controller.insertTranslatedText(it) },
+                    onGlidePreview = controller::previewGlidePath,
+                    onCommitGlide = controller::commitGlidePath
                 )
             }
         }

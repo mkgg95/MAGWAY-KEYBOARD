@@ -1,7 +1,9 @@
 package com.magway.keyboard
 
 import com.magway.keyboard.engine.BackspaceHandler
+import com.magway.keyboard.engine.UnicodeComposer
 import com.magway.keyboard.engine.VoiceTypingManager
+import com.magway.keyboard.suggestion.SuggestionEngine
 import com.magway.keyboard.keyboard.EmojiCategory
 import com.magway.keyboard.keyboard.EmojiData
 import com.magway.keyboard.keyboard.KeyType
@@ -251,9 +253,29 @@ class ThemeAndLanguageTest {
         val defaults = KeyboardSettings()
         assertEquals("my", defaults.appUiLanguage)
         assertEquals("my-MM", defaults.voiceLanguageCode)
+        assertEquals(listOf("my", "en"), KeyboardLanguage.defaultEnabledCodes)
+        assertEquals(listOf("my", "en"), defaults.enabledLanguages)
         assertTrue(defaults.toolbarItems.contains("VOICE"))
         assertFalse(appStringsFor("my").isEnglish)
         assertTrue(appStringsFor("en").isEnglish)
+
+        // Verify Gboard-style NUMBER_PAD layout contains 0..9, math operators, and navigation keys
+        val numpadRows = KeyboardLayout.rowsFor(
+            mode = KeyboardMode.NUMBER_PAD,
+            shifted = false,
+            useMyanmarDigits = false,
+            activeLanguageLabel = "မြန်မာ"
+        )
+        assertEquals(4, numpadRows.size)
+        val numpadFlat = numpadRows.flatten()
+        listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "-", "*", "/", "%", "=", ".").forEach { sym ->
+            assertTrue("NUMBER_PAD must contain $sym", numpadFlat.any { it.label == sym })
+        }
+        assertTrue(numpadFlat.any { it.type == KeyType.SPACE })
+        assertTrue(numpadFlat.any { it.type == KeyType.BACKSPACE })
+        assertTrue(numpadFlat.any { it.type == KeyType.ENTER })
+        assertTrue(numpadFlat.any { it.type == KeyType.MODE_SWITCH && it.targetMode == KeyboardMode.MYANMAR })
+        assertTrue(numpadFlat.any { it.type == KeyType.MODE_SWITCH && it.targetMode == KeyboardMode.SYMBOLS_1 })
     }
 
     @Test
@@ -291,5 +313,54 @@ class ThemeAndLanguageTest {
         // Shan shifted row 2 has no duplicate keys
         val shanShiftedRow2 = KeyboardLayout.rowsFor(KeyboardMode.SHAN, shifted = true)[1]
         assertEquals(shanShiftedRow2.size, shanShiftedRow2.map { it.label }.distinct().size)
+
+        // Arabic shifted rows have no duplicate keys
+        val arabicShiftedChars = KeyboardLayout.rowsFor(KeyboardMode.ARABIC, shifted = true)
+            .flatten()
+            .filter { it.type == KeyType.CHARACTER }
+            .map { it.label }
+        assertEquals(
+            "Arabic shifted layout must not contain duplicate characters",
+            arabicShiftedChars.size,
+            arabicShiftedChars.distinct().size
+        )
+
+        // Japanese shifted row 3 obeys uppercase state
+        val jpShiftedLabels = KeyboardLayout.rowsFor(KeyboardMode.JAPANESE, shifted = true)
+            .flatten()
+            .map { it.label }
+        listOf("Z", "X", "C", "V", "B", "N", "M").forEach { upper ->
+            assertTrue("Japanese shifted layout must contain uppercase $upper", jpShiftedLabels.contains(upper))
+        }
+    }
+
+    @Test
+    fun unicodeComposerReordersStackedConsonantsAndDeduplicatesMarks() {
+        val htha = UnicodeComposer.compose("ေ", "ဋ္ဌ", true)
+        assertEquals(1, htha.deleteBeforeCursor)
+        assertEquals("ဋ္ဌေ", htha.commitText)
+
+        val nda = UnicodeComposer.compose("ေ", "ဏ္ဍ", true)
+        assertEquals(1, nda.deleteBeforeCursor)
+        assertEquals("ဏ္ဍေ", nda.commitText)
+
+        assertEquals("ကိ", UnicodeComposer.normalizeMyanmarText("ကိိ"))
+    }
+
+    @Test
+    fun glidePathMatchesEnglishAndMyanmarWords() {
+        val englishMatches = SuggestionEngine.matchFromPool(
+            collapsed = listOf("h", "e", "r", "t", "y", "u", "i", "o", "p", "l", "o"),
+            pool = listOf("help", "hello", "home", "world"),
+            isMyanmarScript = false
+        )
+        assertEquals("hello", englishMatches.firstOrNull())
+
+        val myanmarMatches = SuggestionEngine.matchFromPool(
+            collapsed = listOf("မ", "င", "်", "ဂ", "လ", "ာ", "ပ", "ါ"),
+            pool = listOf("မင်္ဂလာပါ", "နေကောင်းလား", "ကျေးဇူး"),
+            isMyanmarScript = true
+        )
+        assertEquals("မင်္ဂလာပါ", myanmarMatches.firstOrNull())
     }
 }

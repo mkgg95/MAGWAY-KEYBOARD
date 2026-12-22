@@ -125,171 +125,63 @@ fun WelcomeScreen(
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Cohesive Royal Blue / Cyan wave backdrop
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        bgColor,
-                        primaryContainer.copy(alpha = 0.55f),
-                        primaryContainer.copy(alpha = 0.9f)
-                    )
-                )
-            )
-            val w = size.width
-            val h = size.height
+    val activeLanguageNames = remember(settings.enabledLanguages) {
+        settings.enabledLanguages
+            .map { KeyboardLanguage.fromCode(it) }
+            .distinct()
+            .joinToString(", ") { it.nativeName }
+    }
 
-            val topWave = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h * 0.24f)
-                cubicTo(w * 0.7f, h * 0.14f, w * 0.3f, h * 0.30f, 0f, h * 0.18f)
-                close()
-            }
-            drawPath(
-                path = topWave,
-                brush = Brush.linearGradient(
-                    listOf(primaryContainer.copy(alpha = 0.6f), bgColor.copy(alpha = 0.25f))
-                )
-            )
-
-            val lowerWave1 = Path().apply {
-                moveTo(0f, h * 0.68f)
-                cubicTo(w * 0.28f, h * 0.56f, w * 0.68f, h * 0.78f, w, h * 0.62f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(
-                path = lowerWave1,
-                brush = Brush.verticalGradient(
-                    listOf(secondaryColor.copy(alpha = 0.08f), primaryColor.copy(alpha = 0.12f))
-                )
-            )
-
-            val lowerWave2 = Path().apply {
-                moveTo(0f, h * 0.80f)
-                cubicTo(w * 0.35f, h * 0.90f, w * 0.70f, h * 0.70f, w, h * 0.82f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(
-                path = lowerWave2,
-                brush = Brush.verticalGradient(
-                    listOf(tertiaryColor.copy(alpha = 0.07f), primaryColor.copy(alpha = 0.11f))
-                )
-            )
-        }
-
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Hero Section matching Screen 1
+            // Clean restrained header
             item {
-                Column(
+                Row(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
+                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(top = 24.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(top = 8.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (strings.isEnglish) "Home" else "ပင်မစာမျက်နှာ",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Primary3DButton(
-                        onClick = if (isReady) onOpenPreview else onStartActivation,
-                        height = 54.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp)
-                            .testTag("start_button")
-                    ) {
-                        Text(
-                            text = if (isReady) strings.testKeyboardBtn else strings.activateNowBtn,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StatusBadge(
-                            tone = if (isReady) StatusTone.SUCCESS else StatusTone.WARNING,
-                            text = when {
-                                isReady -> strings.statusReady
-                                imeStatus.isEnabledInSettings -> strings.statusNeedDefault
-                                else -> strings.statusNeedEnable
-                            }
-                        )
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable(onClick = onOpenPreview)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Keyboard,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (strings.isEnglish) "Chat Test" else "စမ်းရိုက်",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                    Text(
+                        text = if (strings.isEnglish) "Home" else "ပင်မစာမျက်နှာ",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    StatusBadge(
+                        tone = if (isReady) StatusTone.SUCCESS else StatusTone.WARNING,
+                        text = when {
+                            isReady -> strings.statusReady
+                            imeStatus.isEnabledInSettings -> strings.statusNeedDefault
+                            else -> strings.statusNeedEnable
                         }
-                    }
+                    )
                 }
             }
 
-            // Compact Keyboard Status & Switcher Card
+            // Practical keyboard status card
             item {
                 Column(modifier = Modifier.widthIn(max = 560.dp)) {
-                    ProductSurfaceCard(contentPadding = PaddingValues(14.dp)) {
+                    ProductSurfaceCard(contentPadding = PaddingValues(16.dp)) {
                         StatusCheckRow(
                             label = if (strings.isEnglish) "Android Keyboard" else "ကီးဘုတ် ဖွင့်လှစ်မှု",
                             value = if (imeStatus.isEnabledInSettings) "Enabled" else "Off",
                             ok = imeStatus.isEnabledInSettings
                         )
                         HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                         )
                         StatusCheckRow(
                             label = if (strings.isEnglish) "Default Keyboard" else "Default အဖြစ် ရွေးချယ်မှု",
@@ -297,15 +189,35 @@ fun WelcomeScreen(
                             ok = imeStatus.isSelectedAsDefault
                         )
                         HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                         )
                         StatusCheckRow(
-                            label = if (strings.isEnglish) "Active Language" else "လက်ရှိ ဘာသာစကား",
-                            value = "${activeLang.nativeName} • ${activeTheme.name}",
+                            label = if (strings.isEnglish) "Typing Languages" else "ရွေးထားသော ဘာသာစကား",
+                            value = activeLanguageNames.ifBlank { activeLang.nativeName },
                             ok = true
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Primary3DButton(
+                            onClick = if (isReady) onOpenPreview else onStartActivation,
+                            height = 48.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("start_button")
+                        ) {
+                            Text(
+                                text = if (isReady) strings.testKeyboardBtn else strings.activateNowBtn,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -334,7 +246,7 @@ fun WelcomeScreen(
                                 height = 44.dp,
                                 modifier = Modifier.testTag("home_help_button")
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = strings.titleHelp, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = strings.titleHelp, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(if (strings.isEnglish) "Help" else "အကူအညီ")
                             }
@@ -343,7 +255,7 @@ fun WelcomeScreen(
                 }
             }
 
-            // Quick Actions Grid
+            // Clean, restrained Quick Actions Grid
             item {
                 Column(
                     modifier = Modifier.widthIn(max = 560.dp),
@@ -356,17 +268,17 @@ fun WelcomeScreen(
                     ) {
                         QuickActionTile(
                             icon = Icons.Rounded.Keyboard,
-                            badgeColor = MaterialTheme.colorScheme.primary,
+                            badgeColor = MaterialTheme.colorScheme.primaryContainer,
                             title = if (strings.isEnglish) "Test Keyboard" else "ကီးဘုတ် စမ်းသပ်",
-                            subtitle = if (strings.isEnglish) "Chat Unicode test" else "Unicode စစ်ဆေး",
+                            subtitle = if (strings.isEnglish) "Unicode & numpad" else "စမ်းရိုက်စစ်ဆေး",
                             onClick = onOpenPreview,
                             modifier = Modifier.weight(1f)
                         )
                         QuickActionTile(
                             icon = Icons.Rounded.Language,
-                            badgeColor = MaterialTheme.colorScheme.tertiary,
+                            badgeColor = MaterialTheme.colorScheme.primaryContainer,
                             title = if (strings.isEnglish) "Languages" else "ဘာသာစကား",
-                            subtitle = "${settings.enabledLanguages.size} / 17 active",
+                            subtitle = "${settings.enabledLanguages.size} selected",
                             onClick = onOpenLanguages,
                             modifier = Modifier.weight(1f)
                         )
@@ -377,15 +289,15 @@ fun WelcomeScreen(
                     ) {
                         QuickActionTile(
                             icon = Icons.Rounded.Palette,
-                            badgeColor = MaterialTheme.colorScheme.secondary,
-                            title = "Theme Store",
+                            badgeColor = MaterialTheme.colorScheme.primaryContainer,
+                            title = if (strings.isEnglish) "Themes" else "Theme များ",
                             subtitle = activeTheme.name,
                             onClick = onOpenThemes,
                             modifier = Modifier.weight(1f)
                         )
                         QuickActionTile(
                             icon = Icons.Rounded.Mic,
-                            badgeColor = MaterialTheme.colorScheme.primary,
+                            badgeColor = MaterialTheme.colorScheme.primaryContainer,
                             title = strings.voiceQuickTestTitle,
                             subtitle = settings.voiceLanguageCode,
                             onClick = { showVoiceTestDialog = true },
@@ -400,17 +312,17 @@ fun WelcomeScreen(
                     ) {
                         QuickActionTile(
                             icon = Icons.Rounded.Tune,
-                            badgeColor = MaterialTheme.colorScheme.tertiary,
+                            badgeColor = MaterialTheme.colorScheme.primaryContainer,
                             title = if (strings.isEnglish) "Appearance" else "အသွင်အပြင်",
-                            subtitle = "Shape, Color & Size",
+                            subtitle = if (strings.isEnglish) "Size & font" else "အရွယ်နှင့် ဖောင့်",
                             onClick = onOpenAppearance,
                             modifier = Modifier.weight(1f)
                         )
                         QuickActionTile(
                             icon = Icons.Rounded.ContentPaste,
-                            badgeColor = MaterialTheme.colorScheme.secondary,
+                            badgeColor = MaterialTheme.colorScheme.primaryContainer,
                             title = "Clipboard",
-                            subtitle = if (settings.clipboardHistoryEnabled) "On (Local)" else "Off",
+                            subtitle = if (settings.clipboardHistoryEnabled) "On" else "Off",
                             onClick = onOpenClipboard,
                             modifier = Modifier.weight(1f)
                         )
@@ -651,9 +563,15 @@ private fun StatusCheckRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(end = 12.dp)
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f, fill = false)
+        ) {
             Icon(
                 imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
@@ -665,7 +583,9 @@ private fun StatusCheckRow(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -701,7 +621,7 @@ private fun QuickActionTile(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = Color.White,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
             }

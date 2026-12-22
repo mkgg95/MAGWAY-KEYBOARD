@@ -207,7 +207,9 @@ class KeyboardController(
                 latestSettings = settings
                 val lang = KeyboardLanguage.fromCode(settings.activeLanguage)
                 _uiState.update { state ->
-                    val isSymbolMode = state.mode == KeyboardMode.SYMBOLS_1 || state.mode == KeyboardMode.SYMBOLS_2
+                    val isSymbolMode = state.mode == KeyboardMode.SYMBOLS_1 ||
+                        state.mode == KeyboardMode.SYMBOLS_2 ||
+                        state.mode == KeyboardMode.NUMBER_PAD
                     state.copy(
                         activeLanguage = lang,
                         mode = if (isSymbolMode) state.mode else lang.mode,
@@ -252,7 +254,7 @@ class KeyboardController(
         _uiState.update {
             it.copy(
                 activeLanguage = lang,
-                mode = if (numericOnly) KeyboardMode.SYMBOLS_1 else lang.mode,
+                mode = if (numericOnly) KeyboardMode.NUMBER_PAD else lang.mode,
                 shifted = shouldAutoCap,
                 capsLock = false,
                 useMyanmarDigits = latestSettings.defaultMyanmarDigits,
@@ -294,7 +296,9 @@ class KeyboardController(
             KeyType.LANGUAGE_SWITCH -> cycleLanguage(1)
             KeyType.MODE_SWITCH -> {
                 val target = if (key.targetMode == KeyboardMode.MYANMAR &&
-                    (_uiState.value.mode == KeyboardMode.SYMBOLS_1 || _uiState.value.mode == KeyboardMode.SYMBOLS_2)
+                    (_uiState.value.mode == KeyboardMode.SYMBOLS_1 ||
+                        _uiState.value.mode == KeyboardMode.SYMBOLS_2 ||
+                        _uiState.value.mode == KeyboardMode.NUMBER_PAD)
                 ) {
                     _uiState.value.activeLanguage.mode
                 } else {
@@ -335,6 +339,8 @@ class KeyboardController(
     }
 
     fun selectLanguage(lang: KeyboardLanguage) {
+        val enabled = latestSettings.enabledLanguages
+        if (enabled.isNotEmpty() && !enabled.contains(lang.code)) return
         triggerFeedback(KeyType.LANGUAGE_SWITCH)
         val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(lang.mode)
         _uiState.update {
@@ -399,6 +405,66 @@ class KeyboardController(
         _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList()) }
         if (latestSettings.autoInsertSpaceEnabled && latestSettings.nextWordSuggestionsEnabled) {
             refreshSuggestions(updatedBefore)
+        }
+    }
+
+    fun previewGlidePath(pathKeys: List<String>) {
+        val state = _uiState.value
+        if (state.isSensitiveField || pathKeys.size < 2) return
+        val isMyanmar = state.mode == KeyboardMode.MYANMAR ||
+            state.mode == KeyboardMode.MON ||
+            state.mode == KeyboardMode.SHAN
+        val candidates = suggestionEngine.matchGlidePath(
+            pathKeys = pathKeys,
+            isMyanmarScript = isMyanmar,
+            isSensitiveField = false,
+            limit = 5
+        )
+        if (candidates.isNotEmpty()) {
+            _uiState.update { it.copy(suggestions = candidates) }
+        }
+    }
+
+    fun commitGlidePath(pathKeys: List<String>) {
+        val state = _uiState.value
+        if (state.isSensitiveField || pathKeys.size < 2) return
+        val isMyanmar = state.mode == KeyboardMode.MYANMAR ||
+            state.mode == KeyboardMode.MON ||
+            state.mode == KeyboardMode.SHAN
+        val candidates = suggestionEngine.matchGlidePath(
+            pathKeys = pathKeys,
+            isMyanmarScript = isMyanmar,
+            isSensitiveField = false,
+            limit = 5
+        )
+        val rawWord = candidates.firstOrNull() ?: return
+        val finalWord = when {
+            isMyanmar -> rawWord
+            state.capsLock -> rawWord.uppercase()
+            state.shifted -> rawWord.replaceFirstChar { it.uppercase() }
+            else -> rawWord
+        }
+        triggerFeedback(KeyType.CHARACTER)
+        val before = inputTarget.getTextBeforeCursor(8)
+        val needsLeadingSpace = before.isNotEmpty() &&
+            !before.last().isWhitespace() &&
+            before.last() != '(' &&
+            before.last() != '"' &&
+            before.last() != '\'' &&
+            before.last() != '\n'
+        val leading = if (needsLeadingSpace) " " else ""
+        val trailing = if (latestSettings.autoInsertSpaceEnabled && !isMyanmar) " " else ""
+        val commit = "$leading$finalWord$trailing"
+        applyTextChange(deleteCount = 0, deletedText = "", commitText = commit)
+        _uiState.update {
+            it.copy(
+                pendingVisualE = false,
+                shifted = if (state.capsLock) true else false,
+                suggestions = candidates.drop(1)
+            )
+        }
+        if (trailing.isNotEmpty() && latestSettings.nextWordSuggestionsEnabled) {
+            refreshSuggestions(before + commit)
         }
     }
 

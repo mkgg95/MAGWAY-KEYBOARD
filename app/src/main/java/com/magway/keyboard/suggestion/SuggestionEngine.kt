@@ -13,25 +13,27 @@ class SuggestionEngine(
     private var personalWordsCache: List<PersonalWordEntity> = emptyList()
 
     private val commonEnglishWords: List<String> = listOf(
-        "the", "that", "this", "there", "their", "they", "them", "then", "than", "thank", "thanks", "think", "time", "today", "tomorrow", "together",
-        "and", "are", "about", "after", "again", "all", "also", "always", "already", "another", "answer", "around", "ask", "awesome",
-        "you", "your", "yes", "yeah", "yesterday", "yet", "young",
-        "for", "from", "friend", "friends", "fine", "feel", "find", "first", "free", "food",
-        "have", "has", "had", "hello", "hey", "hi", "help", "home", "hope", "happy", "how", "hear", "here",
-        "with", "will", "would", "what", "when", "where", "which", "who", "why", "work", "want", "well", "week", "welcome", "wait",
-        "good", "great", "going", "got", "give", "glad", "morning", "night", "afternoon", "evening",
-        "please", "perfect", "phone", "photo", "plan", "people", "place", "pretty", "problem",
-        "sorry", "sure", "see", "soon", "send", "say", "said", "same", "save", "share", "sleep", "smile", "some", "something", "still",
-        "love", "like", "let", "look", "live", "life", "late", "later", "learn", "light", "little", "long",
-        "can", "come", "call", "chat", "check", "cool", "could", "care", "close",
-        "make", "maybe", "meet", "message", "miss", "more", "most", "much", "music", "myanmar", "magway",
-        "need", "new", "nice", "next", "name", "near", "never", "now", "number",
-        "okay", "ok", "open", "only", "other", "our", "out", "over",
-        "really", "ready", "right", "read", "remember", "reply", "rain",
-        "just", "join", "job", "know", "keep", "kind", "busy", "back", "best", "better", "been", "because", "before", "big", "buy",
-        "doing", "done", "don't", "day", "dear", "did", "eat", "enjoy", "every", "everything", "everyone", "easy",
-        "very", "video", "visit", "use", "update", "understand", "wait", "watch", "water", "weather", "yeah"
-    )
+        "the", "that", "this", "there", "their", "they", "them", "then", "than", "thank", "thanks", "think", "time", "today", "tomorrow", "together", "tell", "talk", "take", "true", "try",
+        "and", "are", "about", "after", "again", "all", "also", "always", "already", "another", "answer", "around", "ask", "awesome", "any", "away",
+        "you", "your", "yes", "yeah", "yesterday", "yet", "young", "year",
+        "for", "from", "friend", "friends", "fine", "feel", "find", "first", "free", "food", "fun", "fast", "family",
+        "have", "has", "had", "hello", "hey", "hi", "help", "home", "hope", "happy", "how", "hear", "here", "heart", "hour", "house",
+        "with", "will", "would", "what", "when", "where", "which", "who", "why", "work", "want", "well", "week", "welcome", "wait", "watch", "water", "weather", "world", "word", "write",
+        "good", "great", "going", "got", "give", "glad", "game", "girl", "go", "get", "morning", "night", "afternoon", "evening",
+        "please", "perfect", "phone", "photo", "plan", "people", "place", "pretty", "problem", "play", "post", "part", "pay",
+        "sorry", "sure", "see", "soon", "send", "say", "said", "same", "save", "share", "sleep", "smile", "some", "something", "still", "start", "stop", "stay", "story", "sweet", "school",
+        "love", "like", "let", "look", "live", "life", "late", "later", "learn", "light", "little", "long", "last", "laugh",
+        "can", "come", "call", "chat", "check", "cool", "could", "care", "close", "clean", "clear",
+        "make", "maybe", "meet", "message", "miss", "more", "most", "much", "music", "myanmar", "magway", "many", "money", "mom", "man",
+        "need", "new", "nice", "next", "name", "near", "never", "now", "number", "no", "not",
+        "okay", "ok", "open", "only", "other", "our", "out", "over", "one", "on", "of",
+        "really", "ready", "right", "read", "remember", "reply", "rain", "room", "run",
+        "just", "join", "job", "know", "keep", "kind", "key", "keyboard",
+        "busy", "back", "best", "better", "been", "because", "before", "big", "buy", "but", "bye", "boy", "book",
+        "doing", "done", "don't", "day", "dear", "did", "down", "do", "drink", "dream",
+        "eat", "enjoy", "every", "everything", "everyone", "easy", "end",
+        "very", "video", "visit", "use", "update", "understand", "up", "us", "to", "in", "is", "it", "if", "me", "my", "we", "he", "she", "so", "be", "by", "at", "as"
+    ).distinct()
 
     private val myanmarNextWords: Map<String, List<String>> = mapOf(
         "မင်္ဂလာပါ" to listOf("နေကောင်းလား", "ခင်ဗျာ", "ရှင့်", "အားလုံးပဲ"),
@@ -201,5 +203,133 @@ class SuggestionEngine(
             return normalized
         }
         return null
+    }
+
+    /**
+     * Matches a Gboard-style glide/swipe gesture path (ordered list of hovered key outputs,
+     * with consecutive repeats collapsed) against offline English, Myanmar, and personal dictionaries.
+     */
+    fun matchGlidePath(
+        pathKeys: List<String>,
+        isMyanmarScript: Boolean,
+        isSensitiveField: Boolean,
+        limit: Int = 4
+    ): List<String> {
+        if (isSensitiveField || pathKeys.size < 2) return emptyList()
+        val collapsed = mutableListOf<String>()
+        for (raw in pathKeys) {
+            val k = raw.lowercase()
+            if (k.isBlank()) continue
+            if (collapsed.lastOrNull() != k) collapsed.add(k)
+        }
+        if (collapsed.size < 2) return emptyList()
+
+        val firstKey = collapsed.first()
+        val lastKey = collapsed.last()
+        val firstChar = firstKey[0]
+        val lastChar = lastKey.last()
+        val pathString = collapsed.joinToString("")
+
+        val pool = LinkedHashSet<String>()
+        for (entry in personalWordsCache) {
+            if (entry.word.length >= 2) pool.add(entry.word)
+        }
+        if (isMyanmarScript) {
+            pool.addAll(myanmarDictionary.allWords())
+            pool.addAll(myanmarNextWords.keys)
+        } else {
+            pool.addAll(commonEnglishWords)
+        }
+
+        return matchFromPool(
+            collapsed = collapsed,
+            pool = pool,
+            isMyanmarScript = isMyanmarScript,
+            limit = limit
+        )
+    }
+
+    companion object {
+        internal fun matchFromPool(
+            collapsed: List<String>,
+            pool: Collection<String>,
+            isMyanmarScript: Boolean,
+            limit: Int = 4
+        ): List<String> {
+            if (collapsed.size < 2) return emptyList()
+            val firstChar = foldGlideChar(collapsed.first()[0], isMyanmarScript)
+            val lastChar = foldGlideChar(collapsed.last().last(), isMyanmarScript)
+            val pathString = collapsed.joinToString("").map { foldGlideChar(it, isMyanmarScript) }.joinToString("")
+
+            val scored = mutableListOf<Pair<String, Double>>()
+            for (candidate in pool) {
+                val word = candidate.lowercase()
+                if (word.length < 2) continue
+                val foldedWord = word.map { foldGlideChar(it, isMyanmarScript) }.joinToString("")
+                // Endpoints must match first/last key (Gboard glide anchor invariant)
+                if (foldedWord.first() != firstChar) continue
+                val endMatch = foldedWord.last() == lastChar || (foldedWord.length >= 2 && foldedWord[foldedWord.length - 2] == lastChar)
+                if (!endMatch) continue
+
+                // Verify word characters appear in order inside pathString (allowing skipped glide-over letters)
+                val compressedWord = collapseConsecutiveChars(foldedWord)
+                val matchedInPath = countOrderedSubsequenceMatches(compressedWord, pathString)
+                val wordCoverage = matchedInPath.toDouble() / compressedWord.length.toDouble()
+                if (wordCoverage < 0.72) continue
+
+                val lengthPenalty = kotlin.math.abs(pathString.length - compressedWord.length).toDouble() * 0.08
+                val exactEndBonus = if (foldedWord.last() == lastChar) 0.28 else 0.0
+                val exactMatchBonus = if (compressedWord == collapseConsecutiveChars(pathString)) 0.35 else 0.0
+                val score = wordCoverage * 1.6 + exactEndBonus + exactMatchBonus - lengthPenalty
+                scored.add(candidate to score)
+            }
+
+            if (scored.isEmpty() && !isMyanmarScript) {
+                return listOf(collapsed.joinToString(""))
+            }
+            return scored
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .distinct()
+                .take(limit)
+        }
+
+        private fun foldGlideChar(ch: Char, isMyanmarScript: Boolean): Char =
+            if (isMyanmarScript && ch == '\u102B') '\u102C' else ch
+
+        private fun collapseConsecutiveChars(text: String): String {
+            if (text.length <= 1) return text
+            val sb = StringBuilder(text.length)
+            var prev = '\u0000'
+            for (c in text) {
+                if (c != prev) {
+                    sb.append(c)
+                    prev = c
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun countOrderedSubsequenceMatches(target: String, source: String): Int {
+            if (target.isEmpty() || source.isEmpty()) return 0
+            val m = target.length
+            val n = source.length
+            var prev = IntArray(n + 1)
+            var curr = IntArray(n + 1)
+            for (i in 1..m) {
+                val tc = target[i - 1]
+                for (j in 1..n) {
+                    curr[j] = if (tc == source[j - 1]) {
+                        prev[j - 1] + 1
+                    } else {
+                        maxOf(prev[j], curr[j - 1])
+                    }
+                }
+                val tmp = prev
+                prev = curr
+                curr = tmp
+            }
+            return prev[n]
+        }
     }
 }

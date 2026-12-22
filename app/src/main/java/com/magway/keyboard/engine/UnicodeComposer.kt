@@ -192,6 +192,18 @@ object UnicodeComposer {
         input: String,
         pendingVisualE: Boolean
     ): CompositionResult {
+        // When a user taps visual 'ေ' before a stacked consonant cluster (e.g. ဋ္ဌ or ဏ္ဍ),
+        // UTN #11 requires 'ေ' AFTER the entire stack (ဋ္ဌေ), never between the stacked bases (ဋေ္ဌ).
+        val hasLeadingE = textBeforeCursor.endsWith(CHAR_E_VOWEL) &&
+            (pendingVisualE || isDanglingLeadingE(textBeforeCursor))
+        if (hasLeadingE && isPureStackedConsonantCluster(input)) {
+            return CompositionResult(
+                deleteBeforeCursor = 1,
+                commitText = "$input$CHAR_E_VOWEL",
+                pendingVisualE = false
+            )
+        }
+
         // Handle special compound keys like "ော" or "ော်" or "ို"
         var currentBefore = textBeforeCursor
         var currentPendingE = pendingVisualE
@@ -214,6 +226,23 @@ object UnicodeComposer {
         totalDelete = basePrefixLength - commonPrefix
         val commit = currentBefore.substring(commonPrefix)
         return CompositionResult(totalDelete, commit, currentPendingE)
+    }
+
+    private fun isPureStackedConsonantCluster(input: String): Boolean {
+        if (input.length < 3 || !input.contains(CHAR_VIRAMA)) return false
+        if (!isBaseConsonantOrIndependent(input[0]) || !isBaseConsonantOrIndependent(input.last())) return false
+        var expectConsonant = false
+        for (i in 1 until input.length) {
+            val c = input[i]
+            if (expectConsonant) {
+                if (!isBaseConsonantOrIndependent(c)) return false
+                expectConsonant = false
+            } else {
+                if (c != CHAR_VIRAMA) return false
+                expectConsonant = true
+            }
+        }
+        return !expectConsonant
     }
 
     /**
@@ -319,8 +348,9 @@ object UnicodeComposer {
                 }
                 out.append(c)
                 if (marks.isNotEmpty()) {
-                    marks.sortBy { markRank(it) }
-                    marks.forEach { out.append(it) }
+                    val deduped = marks.distinct()
+                    val sorted = deduped.sortedBy { markRank(it) }
+                    sorted.forEach { out.append(it) }
                 }
                 i = j
             } else {

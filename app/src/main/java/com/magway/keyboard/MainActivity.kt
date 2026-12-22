@@ -107,7 +107,6 @@ import com.magway.keyboard.ui.screens.EmojiSymbolsSettingsScreen
 import com.magway.keyboard.ui.screens.HelpCenterScreen
 import com.magway.keyboard.ui.screens.KeyboardPreviewScreen
 import com.magway.keyboard.ui.screens.LanguageSettingsScreen
-import com.magway.keyboard.ui.screens.OnboardingScreen
 import com.magway.keyboard.ui.screens.PersonalDictionaryScreen
 import com.magway.keyboard.ui.screens.PrivacyScreen
 import com.magway.keyboard.ui.screens.SettingsHubScreen
@@ -289,18 +288,6 @@ fun MagwayAppRoot(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background)
-            )
-            return@MaterialTheme
-        }
-
-        if (!settings.onboardingCompleted && startRoute == Routes.WELCOME) {
-            OnboardingScreen(
-                selectedUiLanguage = settings.appUiLanguage,
-                onSelectUiLanguage = vm::setAppUiLanguage,
-                onGetStarted = {
-                    pendingPostOnboardingRoute = Routes.ACTIVATION
-                    vm.setOnboardingCompleted(true)
-                }
             )
             return@MaterialTheme
         }

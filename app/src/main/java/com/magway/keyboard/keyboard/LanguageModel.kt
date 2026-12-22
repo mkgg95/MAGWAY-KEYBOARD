@@ -19,7 +19,8 @@ enum class KeyboardMode {
     PORTUGUESE,
     RUSSIAN,
     SYMBOLS_1,
-    SYMBOLS_2
+    SYMBOLS_2,
+    NUMBER_PAD
 }
 
 enum class KeyboardLanguage(
@@ -33,14 +34,14 @@ enum class KeyboardLanguage(
 ) {
     MYANMAR("my", "မြန်မာ", "Myanmar Unicode (UTN #11)", KeyboardMode.MYANMAR, true, "🇲🇲"),
     ENGLISH("en", "English", "QWERTY", KeyboardMode.ENGLISH, true, "🇺🇸"),
-    THAI("th", "ไทย", "Thai Kedmanee Unicode", KeyboardMode.THAI, true, "🇹🇭"),
-    MALAY("ms", "Bahasa Melayu", "Malay QWERTY", KeyboardMode.MALAY, true, "🇲🇾"),
-    INDONESIAN("id", "Bahasa Indonesia", "Indonesian QWERTY", KeyboardMode.INDONESIAN, true, "🇮🇩"),
+    THAI("th", "ไทย", "Thai Kedmanee Unicode", KeyboardMode.THAI, false, "🇹🇭"),
+    MALAY("ms", "Bahasa Melayu", "Malay QWERTY", KeyboardMode.MALAY, false, "🇲🇾"),
+    INDONESIAN("id", "Bahasa Indonesia", "Indonesian QWERTY", KeyboardMode.INDONESIAN, false, "🇮🇩"),
     CHINESE_PINYIN("zh", "中文 (拼音)", "Chinese Pinyin (Offline Lexicon)", KeyboardMode.CHINESE_PINYIN, false, "🇨🇳"),
-    JAPANESE("ja", "日本語", "Romaji → かな / カナ", KeyboardMode.JAPANESE, true, "🇯🇵"),
-    KOREAN("ko", "한국어", "Korean Hangul (2-Set)", KeyboardMode.KOREAN, true, "🇰🇷"),
-    HINDI("hi", "हिन्दी", "Devanagari Unicode", KeyboardMode.HINDI, true, "🇮🇳"),
-    ARABIC("ar", "العربية", "Arabic RTL Unicode", KeyboardMode.ARABIC, true, "🇸🇦", isRtl = true),
+    JAPANESE("ja", "日本語", "Romaji → かな / カナ", KeyboardMode.JAPANESE, false, "🇯🇵"),
+    KOREAN("ko", "한국어", "Korean Hangul (2-Set)", KeyboardMode.KOREAN, false, "🇰🇷"),
+    HINDI("hi", "हिन्दी", "Devanagari Unicode", KeyboardMode.HINDI, false, "🇮🇳"),
+    ARABIC("ar", "العربية", "Arabic RTL Unicode", KeyboardMode.ARABIC, false, "🇸🇦", isRtl = true),
     MON("mnw", "မွန် (Mon)", "Mon Unicode", KeyboardMode.MON, false, "🇲🇲"),
     SHAN("shn", "တႆး (Shan)", "Shan Unicode", KeyboardMode.SHAN, false, "🇲🇲"),
     FRENCH("fr", "Français", "French AZERTY + Accents", KeyboardMode.FRENCH, false, "🇫🇷"),

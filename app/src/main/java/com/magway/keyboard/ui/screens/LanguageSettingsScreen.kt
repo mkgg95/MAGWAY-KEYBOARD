@@ -105,39 +105,36 @@ fun LanguageSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Section 1: Select Language
+        // Section 1: Selected Typing Languages (strictly used during typing & switching)
         item {
+            val enabledLangs = remember(settings.enabledLanguages) {
+                settings.enabledLanguages.map { KeyboardLanguage.fromCode(it) }.distinct()
+            }
             Column(
                 modifier = Modifier.widthIn(max = 600.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CompactSectionHeader(
-                    title = if (strings.isEnglish) "Select Language" else "ဘာသာစကား ရွေးချယ်ရန်"
+                    title = if (strings.isEnglish) {
+                        "Selected Languages (${enabledLangs.size})"
+                    } else {
+                        "ရွေးထားသော ဘာသာစကား (${enabledLangs.size})"
+                    }
                 )
                 ProductSurfaceCard(contentPadding = PaddingValues(vertical = 4.dp)) {
-                    PRIMARY_SELECT_LANGUAGES.forEachIndexed { idx, spec ->
-                        val isActive = settings.activeLanguage == spec.code
+                    enabledLangs.forEachIndexed { idx, lang ->
+                        val isActive = settings.activeLanguage == lang.code
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clickable {
-                                    if (!settings.enabledLanguages.contains(spec.code)) {
-                                        onToggleLanguage(spec.code, true)
-                                    }
-                                    onSelectActiveLanguage(spec.code)
-                                }
+                                .clickable { onSelectActiveLanguage(lang.code) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
                                 selected = isActive,
-                                onClick = {
-                                    if (!settings.enabledLanguages.contains(spec.code)) {
-                                        onToggleLanguage(spec.code, true)
-                                    }
-                                    onSelectActiveLanguage(spec.code)
-                                }
+                                onClick = { onSelectActiveLanguage(lang.code) }
                             )
                             Box(
                                 modifier = Modifier
@@ -151,19 +148,19 @@ fun LanguageSettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = spec.flag,
+                                    text = lang.flag,
                                     fontSize = 18.sp
                                 )
                             }
                             Text(
-                                text = spec.title,
+                                text = lang.nativeName,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        if (idx < PRIMARY_SELECT_LANGUAGES.lastIndex) {
+                        if (idx < enabledLangs.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 14.dp),
                                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)

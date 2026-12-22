@@ -31,8 +31,11 @@ object KeyboardLayout {
             KeyboardMode.RUSSIAN -> russianJcukenRows(shifted, showLanguageSwitch)
             KeyboardMode.SYMBOLS_1 -> symbolsPage1Rows(useMyanmarDigits, showLanguageSwitch, activeLanguageLabel)
             KeyboardMode.SYMBOLS_2 -> symbolsPage2Rows(showLanguageSwitch, activeLanguageLabel)
+            KeyboardMode.NUMBER_PAD -> numberPadRows(useMyanmarDigits, activeLanguageLabel)
         }
-        val isLetterMode = mode != KeyboardMode.SYMBOLS_1 && mode != KeyboardMode.SYMBOLS_2
+        val isLetterMode = mode != KeyboardMode.SYMBOLS_1 &&
+            mode != KeyboardMode.SYMBOLS_2 &&
+            mode != KeyboardMode.NUMBER_PAD
         if (!numberRowEnabled || !isLetterMode) return baseRows
 
         val digits = if ((mode == KeyboardMode.MYANMAR || mode == KeyboardMode.MON || mode == KeyboardMode.SHAN) && useMyanmarDigits) {
@@ -505,8 +508,13 @@ object KeyboardLayout {
         )
         val row3 = listOf(
             KeyModel(if (katakana) "カナ" else "かな", output = "", type = KeyType.KANA_TOGGLE, weight = 1.45f),
-            KeyModel("z"), KeyModel("x"), KeyModel("c"), KeyModel("v"),
-            KeyModel("b"), KeyModel("n"), KeyModel("m"),
+            KeyModel(if (shifted) "Z" else "z"),
+            KeyModel(if (shifted) "X" else "x"),
+            KeyModel(if (shifted) "C" else "c"),
+            KeyModel(if (shifted) "V" else "v"),
+            KeyModel(if (shifted) "B" else "b"),
+            KeyModel(if (shifted) "N" else "n"),
+            KeyModel(if (shifted) "M" else "m"),
             KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.45f)
         )
         return listOf(base[0], base[1], row3, base[3])
@@ -599,12 +607,12 @@ object KeyboardLayout {
         )
         val row2 = listOf(
             KeyModel("ِ"), KeyModel("ٍ"), KeyModel("ّ"), KeyModel("ْ"), KeyModel("لأ"),
-            KeyModel("أ"), KeyModel("آ"), KeyModel("ـ"), KeyModel("،"), KeyModel("ظ"), KeyModel("ذ")
+            KeyModel("أ"), KeyModel("آ"), KeyModel("ـ"), KeyModel("٫"), KeyModel("ظ"), KeyModel("ذ")
         )
         val row3 = listOf(
             KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.3f),
-            KeyModel("~"), KeyModel("ْ"), KeyModel("}"), KeyModel("{"),
-            KeyModel("لآ"), KeyModel("آ"), KeyModel("’"), KeyModel(","), KeyModel("."),
+            KeyModel("~"), KeyModel("ٰ"), KeyModel("}"), KeyModel("{"),
+            KeyModel("لآ"), KeyModel("«"), KeyModel("»"), KeyModel(","), KeyModel("٬"),
             KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.35f)
         )
         val row4 = buildBottomRow("?١٢٣", KeyboardMode.SYMBOLS_1, "العربية (Arabic)", "،", listOf(";"), ".", listOf("؟", "!"), showLangSwitch)
@@ -650,6 +658,54 @@ object KeyboardLayout {
         )
         val returnLabel = if (activeLangLabel.contains("မြန်")) "ကခ" else activeLangLabel.take(3)
         val row4 = buildBottomRow(returnLabel, KeyboardMode.MYANMAR, "Symbols", "“", listOf("‘"), "”", listOf("’"), showLangSwitch)
+        return listOf(row1, row2, row3, row4)
+    }
+
+    private fun numberPadRows(
+        useMyanmarDigits: Boolean,
+        activeLangLabel: String
+    ): List<List<KeyModel>> {
+        val d = if (useMyanmarDigits) {
+            listOf("၀", "၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉")
+        } else {
+            listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
+        }
+        val alt = if (useMyanmarDigits) {
+            listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
+        } else {
+            listOf("၀", "၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉")
+        }
+        val returnLabel = if (useMyanmarDigits || activeLangLabel.contains("မြန်")) "ကခ" else "ABC"
+        val row1 = listOf(
+            KeyModel("+", output = "+", weight = 0.78f, longPressOptions = listOf("±", "=")),
+            KeyModel(d[1], output = d[1], weight = 1.15f, longPressOptions = listOf(alt[1])),
+            KeyModel(d[2], output = d[2], weight = 1.15f, longPressOptions = listOf(alt[2])),
+            KeyModel(d[3], output = d[3], weight = 1.15f, longPressOptions = listOf(alt[3])),
+            KeyModel("%", output = "%", weight = 0.92f, longPressOptions = listOf("‰", "#"))
+        )
+        val row2 = listOf(
+            KeyModel("-", output = "-", weight = 0.78f, longPressOptions = listOf("—", "_")),
+            KeyModel(d[4], output = d[4], weight = 1.15f, longPressOptions = listOf(alt[4])),
+            KeyModel(d[5], output = d[5], weight = 1.15f, longPressOptions = listOf(alt[5])),
+            KeyModel(d[6], output = d[6], weight = 1.15f, longPressOptions = listOf(alt[6])),
+            KeyModel(" ", output = " ", type = KeyType.SPACE, weight = 0.92f)
+        )
+        val row3 = listOf(
+            KeyModel("*", output = "*", weight = 0.78f, longPressOptions = listOf("×", "^")),
+            KeyModel(d[7], output = d[7], weight = 1.15f, longPressOptions = listOf(alt[7])),
+            KeyModel(d[8], output = d[8], weight = 1.15f, longPressOptions = listOf(alt[8])),
+            KeyModel(d[9], output = d[9], weight = 1.15f, longPressOptions = listOf(alt[9])),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 0.92f)
+        )
+        val row4 = listOf(
+            KeyModel(returnLabel, output = "", type = KeyType.MODE_SWITCH, weight = 0.78f, targetMode = KeyboardMode.MYANMAR),
+            KeyModel("!?#", output = "", type = KeyType.MODE_SWITCH, weight = 0.78f, targetMode = KeyboardMode.SYMBOLS_1),
+            KeyModel(d[0], output = d[0], weight = 1.15f, longPressOptions = listOf(alt[0], "+")),
+            KeyModel("/", output = "/", weight = 0.52f, longPressOptions = listOf("÷", ",")),
+            KeyModel("=", output = "=", weight = 0.50f, longPressOptions = listOf("(", ")")),
+            KeyModel(".", output = ".", weight = 0.50f, longPressOptions = listOf(",", "၊", "။")),
+            KeyModel("Enter", output = "\n", type = KeyType.ENTER, weight = 0.92f)
+        )
         return listOf(row1, row2, row3, row4)
     }
 
