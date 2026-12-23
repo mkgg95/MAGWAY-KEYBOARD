@@ -238,7 +238,9 @@ class KeyboardController(
         undoStack.clear()
         redoStack.clear()
         voiceTypingManager.cancel()
-        voiceTypingManager.refreshCapability()
+        scope.launch(Dispatchers.IO) {
+            voiceTypingManager.refreshCapability()
+        }
 
         val mimeTypes = editorInfo?.let { EditorInfoCompat.getContentMimeTypes(it) } ?: emptyArray()
         val supportsGif = mimeTypes.any { mime ->

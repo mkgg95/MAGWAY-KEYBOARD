@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
@@ -48,6 +50,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
@@ -74,11 +78,17 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.magway.keyboard.keyboard.KeyboardMode
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
@@ -96,6 +106,7 @@ import com.magway.keyboard.ui.components.ProductSurfaceCard
 import com.magway.keyboard.ui.components.Secondary3DButton
 import com.magway.keyboard.ui.components.TertiaryTextButton
 import com.magway.keyboard.ui.theme.StatusSuccess
+import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -168,21 +179,17 @@ fun ThemeGalleryScreen(
     }
 
     val storeTabs = remember { ThemeCategory.storeFilterTabs }
-    val promoKeyboardTheme = remember(allThemes) {
-        allThemes.firstOrNull { it.id == "purple_galaxy" }
-            ?: allThemes.firstOrNull { it.id == "neon_blue" }
-            ?: allThemes.first()
-    }
+    var colorsExpanded by remember { mutableStateOf(true) }
+    var artExpanded by remember { mutableStateOf(true) }
 
-    val signatureThemeIds = remember {
-        setOf("japanese_ocean", "pink_cute_ribbon", "kuromi_inspired_cute", "pink_3d_gloss")
+    val defaultIds = remember {
+        listOf("minimal_white", "amoled_obsidian", "liquid_3d_glass", "graphite_matte")
     }
-    val signatureSectionThemes = remember(allThemes, signatureThemeIds) {
+    val defaultThemes = remember(allThemes) {
         val byId = allThemes.filter { it.isBuiltIn }.associateBy { it.id }
-        listOf("japanese_ocean", "pink_cute_ribbon", "kuromi_inspired_cute", "pink_3d_gloss")
-            .mapNotNull { byId[it] }
+        defaultIds.mapNotNull { byId[it] }.ifEmpty { allThemes.filter { it.isBuiltIn }.take(4) }
     }
-    val showSpotlight = selectedCategory == ThemeCategory.ALL && searchQuery.isBlank() && signatureSectionThemes.isNotEmpty()
+    val showGboardSections = selectedCategory == ThemeCategory.ALL && searchQuery.isBlank()
 
     val filteredThemes = remember(allThemes, selectedCategory, favoriteThemeIds, recentThemeIds, searchQuery) {
         val catFiltered = allThemes.filter { theme ->
@@ -202,21 +209,29 @@ fun ThemeGalleryScreen(
     }
 
     val customThemes = filteredThemes.filter { !it.isBuiltIn }
-    val storeThemes = filteredThemes.filter {
-        it.isBuiltIn && (!showSpotlight || it.id !in signatureThemeIds)
+    val artThemes = remember(filteredThemes, defaultIds) {
+        filteredThemes.filter {
+            it.isBuiltIn && it.id !in defaultIds && !it.backgroundDrawableName.isNullOrBlank()
+        }
     }
+    val colorThemes = remember(filteredThemes, defaultIds) {
+        filteredThemes.filter {
+            it.isBuiltIn && it.id !in defaultIds && it.backgroundDrawableName.isNullOrBlank()
+        }
+    }
+    val filteredBuiltInThemes = remember(filteredThemes) { filteredThemes.filter { it.isBuiltIn } }
     val totalStorageUsed = storageSummary.totalCacheBytes + storageSummary.totalPhotoBytes
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val gridColumns = if (maxWidth >= 720.dp) 3 else 2
+        val gridColumns = if (maxWidth >= 680.dp) 4 else 3
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 1. Top Header Bar matching Screen 3 (<- Theme Store  [Search] [Storage])
+            // 1. Clean Gboard-style Top Bar (<- Theme   [Search] [Import] [Storage])
             item {
                 Column(modifier = Modifier.widthIn(max = 760.dp)) {
                     Row(
@@ -236,9 +251,9 @@ fun ThemeGalleryScreen(
                             }
                         }
                         Text(
-                            text = strings.themeGalleryTitle,
+                            text = if (strings.isEnglish) "Theme" else "Theme များ",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
@@ -251,12 +266,21 @@ fun ThemeGalleryScreen(
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
                         }
+                        IconButton(
+                            onClick = { importThemeLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                            modifier = Modifier.testTag("import_theme_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderOpen,
+                                contentDescription = "Import Theme",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                         Row(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
+                                .defaultMinSize(minHeight = 36.dp)
                                 .clip(CircleShape)
-                                .background(Color.White)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
                                 .clickable { showStorageDialog = true }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                 .testTag("theme_storage_button"),
@@ -266,7 +290,7 @@ fun ThemeGalleryScreen(
                                 imageVector = Icons.Rounded.Storage,
                                 contentDescription = "Theme Storage",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -299,199 +323,43 @@ fun ThemeGalleryScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Tactile Raised 3D Category Filter Pills with smooth horizontal scrolling
+                    // Clean lightweight category filter chips
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         storeTabs.forEach { cat ->
                             val isSel = selectedCategory == cat
-                            val pillTop by animateColorAsState(
-                                targetValue = if (isSel) Color(0xFF6366F1) else Color(0xFFFFFFFF),
-                                animationSpec = tween(200),
-                                label = "cat_top_${cat.name}"
-                            )
-                            val pillBottom by animateColorAsState(
-                                targetValue = if (isSel) Color(0xFFA855F7) else Color(0xFFF5F6FA),
-                                animationSpec = tween(200),
-                                label = "cat_bot_${cat.name}"
-                            )
-                            val pillLip by animateColorAsState(
-                                targetValue = if (isSel) Color(0xFF4338CA) else Color(0xFFD5DAE8),
-                                animationSpec = tween(200),
-                                label = "cat_lip_${cat.name}"
-                            )
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .shadow(
-                                        elevation = if (isSel) 5.dp else 2.dp,
-                                        shape = CircleShape,
-                                        ambientColor = Color(0xFF6366F1).copy(alpha = if (isSel) 0.24f else 0.10f)
-                                    )
+                                    .defaultMinSize(minHeight = 36.dp)
                                     .clip(CircleShape)
-                                    .background(pillLip)
-                                    .padding(bottom = if (isSel) 3.dp else 2.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.horizontalGradient(listOf(pillTop, pillBottom)))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSel) Color.White.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outline,
-                                        shape = CircleShape
+                                    .background(
+                                        if (isSel) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                                     )
                                     .clickable { selectedCategory = cat }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = cat.label(strings.isEnglish),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Indigo-Purple-Pink Tactile 3D Hero Banner Card (matches reference palette)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(
-                                elevation = 12.dp,
-                                shape = RoundedCornerShape(24.dp),
-                                ambientColor = Color(0xFF6366F1).copy(alpha = 0.28f),
-                                spotColor = Color(0xFFA855F7).copy(alpha = 0.26f)
-                            )
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF4338CA))
-                            .padding(bottom = 3.5.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        Color(0xFF6366F1),
-                                        Color(0xFF8B5CF6),
-                                        Color(0xFFA855F7)
-                                    )
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.38f), RoundedCornerShape(24.dp))
-                            .padding(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1.15f)) {
-                                Text(
-                                    text = if (strings.isEnglish) "Premium Themes" else "Premium Themes",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = if (strings.isEnglish) {
-                                        "Make your keyboard more beautiful!"
-                                    } else {
-                                        "သင့်ကီးဘုတ်ကို ပိုမိုလှပစေဖို့ စိတ်ကြိုက်ဖန်တီးပါ"
-                                    },
-                                    color = Color.White.copy(alpha = 0.90f),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 40.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF312E81).copy(alpha = 0.85f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
-                                            .clickable { selectedCategory = ThemeCategory.PREMIUM }
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = if (strings.isEnglish) "Explore" else "ကြည့်မည်",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 40.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.22f))
-                                            .clickable(onClick = onCreateCustomTheme)
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                            .testTag("create_custom_theme_button"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Rounded.Brush, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "DIY",
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 40.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.16f))
-                                            .clickable { importThemeLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                                            .testTag("import_theme_button"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Rounded.FolderOpen, contentDescription = "Import Theme", tint = Color.White, modifier = Modifier.size(14.dp))
-                                    }
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(0.85f)
-                                    .graphicsLayer {
-                                        rotationZ = -8f
-                                        scaleX = 0.96f
-                                        scaleY = 0.96f
-                                    }
-                            ) {
-                                MiniKeyboardPreview(
-                                    theme = promoKeyboardTheme,
-                                    mode = KeyboardMode.MYANMAR,
-                                    heightDp = 110.dp
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
 
                     if (statusNotice != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         ProductSurfaceCard(contentPadding = PaddingValues(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -512,21 +380,108 @@ fun ThemeGalleryScreen(
                 }
             }
 
-            // 2. Signature Collection 2x2 spotlight when viewing ALL without search (no duplicate cards below)
-            if (showSpotlight) {
+            // 2. My Themes (+ DIY Create tile matching Gboard)
+            if (showGboardSections || customThemes.isNotEmpty()) {
                 item {
                     Column(modifier = Modifier.widthIn(max = 760.dp)) {
                         StoreSectionHeader(
-                            title = if (strings.isEnglish) "Featured Collection" else "အထူးရွေးချယ် Theme များ",
-                            actionLabel = if (strings.isEnglish) "See Featured" else "အားလုံး",
-                            onSeeAll = { selectedCategory = ThemeCategory.FEATURED }
+                            title = if (strings.isEnglish) "My themes" else "ကိုယ်ပိုင် Theme များ",
+                            actionLabel = if (strings.isEnglish) "+ Create" else "+ အသစ်",
+                            onSeeAll = onCreateCustomTheme
                         )
                     }
                 }
-                items(
-                    items = signatureSectionThemes.chunked(gridColumns),
-                    key = { row -> "sig_${row.joinToString("_") { it.id }}" }
-                ) { rowThemes ->
+                item {
+                    Row(
+                        modifier = Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // First tile: Create DIY Theme (+)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(84.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                                .border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                                .clickable(onClick = onCreateCustomTheme)
+                                .testTag("create_custom_theme_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Create Theme",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Text(
+                                    text = if (strings.isEnglish) "Custom" else "ကိုယ်ပိုင်",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        customThemes.take(gridColumns - 1).forEach { theme ->
+                            GboardThemeSwatchCard(
+                                theme = theme,
+                                label = theme.name,
+                                isSelected = theme.id == activeThemeId,
+                                onClick = { previewTarget = theme },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        val filled = 1 + customThemes.take(gridColumns - 1).size
+                        repeat((gridColumns - filled).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (customThemes.size > gridColumns - 1) {
+                    val rest = customThemes.drop(gridColumns - 1)
+                    items(rest.chunked(gridColumns), key = { row -> "custom_more_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = 760.dp)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                GboardThemeSwatchCard(
+                                    theme = theme,
+                                    label = theme.name,
+                                    isSelected = theme.id == activeThemeId,
+                                    onClick = { previewTarget = theme },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(gridColumns - rowThemes.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showGboardSections) {
+                // 3. Default section (clean 3-column swatches matching Gboard Screenshot 1)
+                item {
+                    Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                        GboardCollapsibleHeader(
+                            title = if (strings.isEnglish) "Default" else "မူရင်း",
+                            expanded = true,
+                            showToggle = false,
+                            onToggle = {}
+                        )
+                    }
+                }
+                items(defaultThemes.chunked(gridColumns), key = { row -> "def_${row.joinToString("_") { it.id }}" }) { rowThemes ->
                     Row(
                         modifier = Modifier
                             .widthIn(max = 760.dp)
@@ -534,14 +489,12 @@ fun ThemeGalleryScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         rowThemes.forEach { theme ->
-                            StoreThemeGridCard(
+                            GboardThemeSwatchCard(
                                 theme = theme,
-                                isEnglish = strings.isEnglish,
+                                label = if (strings.isEnglish) theme.name else theme.nameMy,
                                 isSelected = theme.id == activeThemeId,
-                                onApply = { onApplyTheme(theme.id) },
-                                onPreview = { previewTarget = theme },
-                                modifier = Modifier.weight(1f),
-                                applyTagSuffix = "_featured"
+                                onClick = { previewTarget = theme },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                         repeat(gridColumns - rowThemes.size) {
@@ -549,10 +502,82 @@ fun ThemeGalleryScreen(
                         }
                     }
                 }
-            }
 
-            // 3. Empty State
-            if (filteredThemes.isEmpty()) {
+                // 4. Colors section (clean 3-column solid/gradient swatches, collapsible)
+                if (colorThemes.isNotEmpty()) {
+                    item {
+                        Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                            GboardCollapsibleHeader(
+                                title = if (strings.isEnglish) "Colors" else "အရောင်များ",
+                                expanded = colorsExpanded,
+                                showToggle = true,
+                                onToggle = { colorsExpanded = !colorsExpanded }
+                            )
+                        }
+                    }
+                    if (colorsExpanded) {
+                        items(colorThemes.chunked(gridColumns), key = { row -> "col_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = 760.dp)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    GboardThemeSwatchCard(
+                                        theme = theme,
+                                        label = null,
+                                        isSelected = theme.id == activeThemeId,
+                                        onClick = { previewTarget = theme },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(gridColumns - rowThemes.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Landscapes & Art section (image-backed cards matching Gboard Screenshot 1)
+                if (artThemes.isNotEmpty()) {
+                    item {
+                        Column(modifier = Modifier.widthIn(max = 760.dp)) {
+                            GboardCollapsibleHeader(
+                                title = if (strings.isEnglish) "Art & Landscapes" else "အနုပညာနှင့် ရှုခင်း",
+                                expanded = artExpanded,
+                                showToggle = true,
+                                onToggle = { artExpanded = !artExpanded }
+                            )
+                        }
+                    }
+                    if (artExpanded) {
+                        items(artThemes.chunked(gridColumns), key = { row -> "art_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = 760.dp)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowThemes.forEach { theme ->
+                                    GboardThemeSwatchCard(
+                                        theme = theme,
+                                        label = if (strings.isEnglish) theme.name else theme.nameMy,
+                                        isSelected = theme.id == activeThemeId,
+                                        onClick = { previewTarget = theme },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(gridColumns - rowThemes.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (filteredThemes.isEmpty()) {
+                // Empty state for filtered/searched view
                 item {
                     Column(modifier = Modifier.widthIn(max = 760.dp)) {
                         ProductSurfaceCard {
@@ -571,9 +596,9 @@ fun ThemeGalleryScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = if (strings.isEnglish) {
-                                    "Tap any theme to preview & favorite it, or tap DIY to design your own."
+                                    "Tap any theme to preview & apply it, or tap Custom to design your own."
                                 } else {
-                                    "Theme ကတ်ကို နှိပ်၍ စမ်းသပ်/Favorite လုပ်နိုင်ပြီး DIY ဖြင့် ကိုယ်ပိုင်ဖန်တီးနိုင်ပါသည်။"
+                                    "Theme ကတ်ကို နှိပ်၍ စမ်းသပ်/သုံးနိုင်ပြီး ကိုယ်ပိုင်ခလုတ်ဖြင့် ဖန်တီးနိုင်ပါသည်။"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -581,21 +606,18 @@ fun ThemeGalleryScreen(
                         }
                     }
                 }
-            }
-
-            // 4. Custom / Photo Themes Section
-            if (customThemes.isNotEmpty()) {
+            } else if (filteredBuiltInThemes.isNotEmpty()) {
                 item {
                     Column(modifier = Modifier.widthIn(max = 760.dp)) {
-                        StoreSectionHeader(
-                            title = if (strings.isEnglish) "My Custom Themes (${customThemes.size})" else "ကိုယ်ပိုင် Theme များ (${customThemes.size})",
-                            actionLabel = if (strings.isEnglish) "+ Create" else "+ အသစ်",
-                            onSeeAll = onCreateCustomTheme
+                        GboardCollapsibleHeader(
+                            title = "${selectedCategory.label(strings.isEnglish)} (${filteredBuiltInThemes.size})",
+                            expanded = true,
+                            showToggle = false,
+                            onToggle = {}
                         )
                     }
                 }
-
-                items(customThemes.chunked(gridColumns), key = { row -> "custom_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                items(filteredBuiltInThemes.chunked(gridColumns), key = { row -> "flt_${row.joinToString("_") { it.id }}" }) { rowThemes ->
                     Row(
                         modifier = Modifier
                             .widthIn(max = 760.dp)
@@ -603,52 +625,11 @@ fun ThemeGalleryScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         rowThemes.forEach { theme ->
-                            StoreThemeGridCard(
+                            GboardThemeSwatchCard(
                                 theme = theme,
-                                isEnglish = strings.isEnglish,
+                                label = if (strings.isEnglish) theme.name else theme.nameMy,
                                 isSelected = theme.id == activeThemeId,
-                                onApply = { onApplyTheme(theme.id) },
-                                onPreview = { previewTarget = theme },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        repeat(gridColumns - rowThemes.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            // 5. All / Filtered Store Grid
-            if (storeThemes.isNotEmpty()) {
-                item {
-                    Column(modifier = Modifier.widthIn(max = 760.dp)) {
-                        StoreSectionHeader(
-                            title = if (strings.isEnglish) {
-                                "${selectedCategory.label(true)} Themes (${storeThemes.size})"
-                            } else {
-                                "${selectedCategory.label(false)} (${storeThemes.size})"
-                            },
-                            actionLabel = null,
-                            onSeeAll = {}
-                        )
-                    }
-                }
-
-                items(storeThemes.chunked(gridColumns), key = { row -> "store_${row.joinToString("_") { it.id }}" }) { rowThemes ->
-                    Row(
-                        modifier = Modifier
-                            .widthIn(max = 760.dp)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowThemes.forEach { theme ->
-                            StoreThemeGridCard(
-                                theme = theme,
-                                isEnglish = strings.isEnglish,
-                                isSelected = theme.id == activeThemeId,
-                                onApply = { onApplyTheme(theme.id) },
-                                onPreview = { previewTarget = theme },
+                                onClick = { previewTarget = theme },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -927,6 +908,170 @@ fun ThemeGalleryScreen(
                 TextButton(onClick = { deleteTarget = null }) { Text("မဖျက်တော့ပါ") }
             }
         )
+    }
+}
+
+@Composable
+private fun GboardCollapsibleHeader(
+    title: String,
+    expanded: Boolean,
+    showToggle: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (showToggle) Modifier.clickable(onClick = onToggle) else Modifier)
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        if (showToggle) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowDown else Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GboardThemeSwatchCard(
+    theme: KeyboardTheme,
+    label: String?,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val bgTop = Color(theme.backgroundColor)
+    val bgBottom = Color(theme.backgroundSecondaryColor)
+    val spaceColor = Color(theme.keyColor).copy(alpha = 0.90f)
+    val enterColor = Color(theme.accentColor)
+    val cardShape = RoundedCornerShape(16.dp)
+    val photoFile = remember(theme.backgroundPhotoPath) {
+        theme.backgroundPhotoPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+    }
+    val drawableRes = remember(theme.backgroundDrawableName, photoFile) {
+        if (photoFile != null) 0
+        else theme.backgroundDrawableName
+            ?.takeIf { it.isNotBlank() }
+            ?.let { name -> context.resources.getIdentifier(name, "drawable", context.packageName) }
+            ?: 0
+    }
+
+    Column(
+        modifier = modifier.testTag("theme_card_${theme.id}"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(84.dp)
+                .clip(cardShape)
+                .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
+                .border(
+                    width = if (isSelected) 2.5.dp else 1.dp,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                    shape = cardShape
+                )
+                .clickable(onClick = onClick)
+        ) {
+            if (photoFile != null) {
+                AsyncImage(
+                    model = remember(photoFile) {
+                        ImageRequest.Builder(context)
+                            .data(photoFile)
+                            .size(320, 200)
+                            .allowRgb565(true)
+                            .crossfade(false)
+                            .build()
+                    },
+                    contentDescription = theme.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (drawableRes != 0) {
+                Image(
+                    painter = painterResource(drawableRes),
+                    contentDescription = theme.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Minimal iconic Gboard swatch silhouette: bottom spacebar pill + accent enter circle
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(modifier = Modifier.weight(0.28f))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(spaceColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(13.dp)
+                        .clip(CircleShape)
+                        .background(enterColor)
+                )
+            }
+
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Active",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
+        if (!label.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

@@ -136,7 +136,7 @@ data class KeyboardSettings(
     // Typing Behavior & Suggestions
     val numberRowEnabled: Boolean = false,
     val keyPopupEnabled: Boolean = true,
-    val secondaryLabelsEnabled: Boolean = true,
+    val secondaryLabelsEnabled: Boolean = false,
     val longPressDurationMs: Int = 360,
     val autoCapitalizationEnabled: Boolean = true,
     val doubleSpacePeriodEnabled: Boolean = true,
@@ -306,7 +306,7 @@ class SettingsRepository(private val context: Context) {
             secondaryLabelSizeSp = prefs[Keys.SECONDARY_LABEL_SIZE_SP] ?: 9.5f,
             numberRowEnabled = prefs[Keys.NUMBER_ROW_ENABLED] ?: false,
             keyPopupEnabled = prefs[Keys.KEY_POPUP_ENABLED] ?: true,
-            secondaryLabelsEnabled = prefs[Keys.SECONDARY_LABELS_ENABLED] ?: true,
+            secondaryLabelsEnabled = prefs[Keys.SECONDARY_LABELS_ENABLED] ?: false,
             longPressDurationMs = prefs[Keys.LONG_PRESS_DURATION_MS] ?: 360,
             autoCapitalizationEnabled = prefs[Keys.AUTO_CAPITALIZATION_ENABLED] ?: true,
             doubleSpacePeriodEnabled = prefs[Keys.DOUBLE_SPACE_PERIOD_ENABLED] ?: true,
@@ -684,7 +684,7 @@ class SettingsRepository(private val context: Context) {
         context.magwayDataStore.edit { prefs ->
             prefs[Keys.NUMBER_ROW_ENABLED] = false
             prefs[Keys.KEY_POPUP_ENABLED] = true
-            prefs[Keys.SECONDARY_LABELS_ENABLED] = true
+            prefs[Keys.SECONDARY_LABELS_ENABLED] = false
             prefs[Keys.LONG_PRESS_DURATION_MS] = 360
             prefs[Keys.AUTO_CAPITALIZATION_ENABLED] = true
             prefs[Keys.DOUBLE_SPACE_PERIOD_ENABLED] = true

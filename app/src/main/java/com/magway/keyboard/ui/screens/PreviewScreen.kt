@@ -675,6 +675,9 @@ fun KeyboardPreviewScreen(
             onInsertTranslatedText = { previewController.insertTranslatedText(it) },
             onGlidePreview = previewController::previewGlidePath,
             onCommitGlide = previewController::commitGlidePath,
+            onAdjustHeight = { h ->
+                scope.launch { app.settingsRepository.setKeyboardHeightDp(h) }
+            },
             applySystemNavPadding = false
         )
     }

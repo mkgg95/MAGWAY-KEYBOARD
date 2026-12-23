@@ -1,5 +1,6 @@
 package com.magway.keyboard.keyboard
 
+import android.content.Intent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -85,6 +86,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Height
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Stop
@@ -236,6 +242,7 @@ fun MagwayKeyboardView(
     onInsertTranslatedText: (String) -> Unit = {},
     onGlidePreview: (List<String>) -> Unit = {},
     onCommitGlide: (List<String>) -> Unit = {},
+    onAdjustHeight: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
     applySystemNavPadding: Boolean = true
 ) {
@@ -363,7 +370,7 @@ fun MagwayKeyboardView(
                             )
                         }
 
-                        val keyBoundsMap = remember { mutableStateMapOf<String, RegisteredKeyBounds>() }
+                        val keyBoundsMap = remember { HashMap<String, RegisteredKeyBounds>() }
                         var containerOriginInRoot by remember { mutableStateOf(Offset.Zero) }
                         var containerSizePx by remember { mutableStateOf(IntSize.Zero) }
                         var pressedKeyId by remember { mutableStateOf<String?>(null) }
@@ -383,8 +390,7 @@ fun MagwayKeyboardView(
                             }
                         }
                         LaunchedEffect(validKeyIds) {
-                            val stale = keyBoundsMap.keys.filter { it !in validKeyIds }
-                            stale.forEach { keyBoundsMap.remove(it) }
+                            keyBoundsMap.keys.retainAll(validKeyIds)
                             if (pressedKeyId != null && pressedKeyId !in validKeyIds) pressedKeyId = null
                             if (activeAltKeyId != null && activeAltKeyId !in validKeyIds) activeAltKeyId = null
                         }
@@ -814,7 +820,6 @@ fun MagwayKeyboardView(
                                 }
                             }
 
-                            val containerWidthPx = containerSizePx.width.toFloat().coerceAtLeast(1f)
                             rows.forEachIndexed { rowIndex, row ->
                                 val isCompactNumRow = hasCompactNumberRow && rowIndex == 0
                                 val currentRowHeight = when {
@@ -832,10 +837,9 @@ fun MagwayKeyboardView(
                                 ) {
                                     row.forEachIndexed { colIndex, key ->
                                         val keyId = "${rowIndex}_${colIndex}_${key.type.name}_${key.label}"
-                                        val keyEntry = keyBoundsMap[keyId]
                                         val popupHorizontalAlignment = when {
-                                            keyEntry != null && localBoundsOf(keyEntry).center.x < containerWidthPx * 0.24f -> Alignment.TopStart
-                                            keyEntry != null && localBoundsOf(keyEntry).center.x > containerWidthPx * 0.76f -> Alignment.TopEnd
+                                            colIndex <= 1 -> Alignment.TopStart
+                                            colIndex >= row.lastIndex - 1 -> Alignment.TopEnd
                                             else -> Alignment.TopCenter
                                         }
                                         KeyboardKeyButton(
@@ -899,15 +903,15 @@ fun MagwayKeyboardView(
                                     modifier = Modifier.matchParentSize()
                                 )
                             }
-                            // Glowing tapered Gboard-style glide typing ribbon trail
+                            // Glowing tapered Gboard-style glide typing ribbon trail (zero per-frame list copy)
                             if (!settings.performanceMode && !settings.reducedMotion && trailFadeAlpha > 0.01f && glideTrailPoints.size >= 2) {
                                 Canvas(modifier = Modifier.matchParentSize()) {
-                                    val pts = glideTrailPoints.toList()
-                                    val count = pts.size
+                                    val count = glideTrailPoints.size
+                                    if (count < 2) return@Canvas
                                     for (i in 1 until count) {
                                         val progress = i.toFloat() / (count - 1).coerceAtLeast(1)
-                                        val p0 = pts[i - 1]
-                                        val p1 = pts[i]
+                                        val p0 = glideTrailPoints[i - 1]
+                                        val p1 = glideTrailPoints[i]
                                         val alpha = (progress * progress).coerceIn(0.08f, 1f) * trailFadeAlpha
                                         drawLine(
                                             color = accent.copy(alpha = alpha * 0.34f),
@@ -931,7 +935,7 @@ fun MagwayKeyboardView(
                                             cap = StrokeCap.Round
                                         )
                                     }
-                                    val tip = pts.last()
+                                    val tip = glideTrailPoints[count - 1]
                                     drawCircle(
                                         color = accent.copy(alpha = 0.28f * trailFadeAlpha),
                                         radius = 16f,
@@ -1074,8 +1078,16 @@ fun MagwayKeyboardView(
                     MoreToolsPanel(
                         theme = theme,
                         oneHandedMode = settings.oneHandedMode,
+                        currentHeightDp = settings.keyboardHeightDp,
                         heightDp = bodyHeight,
                         onOpenPanel = onTogglePanel,
+                        onOpenNumberPad = {
+                            onKeyPressed(
+                                KeyModel("123", type = KeyType.MODE_SWITCH, targetMode = KeyboardMode.NUMBER_PAD),
+                                null
+                            )
+                        },
+                        onAdjustHeight = onAdjustHeight,
                         onOpenThemes = onOpenThemes,
                         onOpenSettings = onOpenSettings,
                         onSetOneHandedMode = onSetOneHandedMode,
@@ -3467,93 +3479,333 @@ private fun TranslatePanel(
 private fun MoreToolsPanel(
     theme: KeyboardTheme,
     oneHandedMode: String,
+    currentHeightDp: Float,
     heightDp: androidx.compose.ui.unit.Dp,
     onOpenPanel: (ActivePanel) -> Unit,
+    onOpenNumberPad: () -> Unit,
+    onAdjustHeight: (Float) -> Unit,
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit,
     onSetOneHandedMode: (String) -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     val textColor = Color(theme.keyTextColor)
     val accent = Color(theme.accentColor)
-    val cardBg = Color(theme.keyColor).copy(alpha = theme.keyOpacity)
+    val isLightText = textColor.luminance() > 0.55f
+    val pillBg = if (isLightText) {
+        Color.White.copy(alpha = 0.16f)
+    } else {
+        Color.White.copy(alpha = 0.78f)
+    }
+    val pillBorder = if (isLightText) {
+        Color.White.copy(alpha = 0.24f)
+    } else {
+        Color.Black.copy(alpha = 0.08f)
+    }
+    var showResizeControls by remember { mutableStateOf(false) }
+
+    val nextOneHand = when (oneHandedMode) {
+        "OFF" -> "LEFT"
+        "LEFT" -> "RIGHT"
+        else -> "OFF"
+    }
+    val oneHandLabel = when (oneHandedMode) {
+        "LEFT" -> "ဘယ်ဘက်သုံး"
+        "RIGHT" -> "ညာဘက်သုံး"
+        else -> "တစ်ဖက်တည်း"
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(heightDp)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // Sleek frosted header matching Gboard quick-menu strip
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(Icons.Rounded.GridView, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(0.8.dp, pillBorder, CircleShape)
+                    .clickable(onClick = onClose)
+                    .testTag("more_tools_close"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close tools",
+                    tint = textColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
-                text = "More Tools • ကိရိယာများ",
+                text = if (showResizeControls) "ကီးဘုတ်အရွယ်အစား" else "ကိရိယာများ",
                 color = textColor,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = LocalKeyboardFontFamily.current,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onClose) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent.copy(alpha = 0.20f))
+                    .clickable { onOpenPanel(ActivePanel.VOICE) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
-                    imageVector = Icons.Rounded.Keyboard,
-                    contentDescription = "Back to Keyboard",
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = "Voice Typing",
                     tint = accent,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ToolActionTile("GIF", Icons.Rounded.GifBox, cardBg, textColor, Modifier.weight(1f).fillMaxHeight()) {
-                onOpenPanel(ActivePanel.GIF_STICKERS)
+        if (showResizeControls) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(pillBg)
+                    .border(0.8.dp, pillBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceEvenly,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "${currentHeightDp.toInt()} dp",
+                    color = textColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = LocalKeyboardFontFamily.current
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.20f))
+                            .clickable { onAdjustHeight((currentHeightDp - 14f).coerceIn(200f, 340f)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease height", tint = accent)
+                    }
+                    listOf("ကျဉ်း" to 224f, "ပုံမှန်" to 258f, "မြင့်" to 296f).forEach { (label, dpVal) ->
+                        val active = kotlin.math.abs(currentHeightDp - dpVal) < 8f
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) accent else Color.Transparent)
+                                .border(1.dp, if (active) accent else pillBorder, RoundedCornerShape(14.dp))
+                                .clickable { onAdjustHeight(dpVal) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (active) Color.White else textColor,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = LocalKeyboardFontFamily.current
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.20f))
+                            .clickable { onAdjustHeight((currentHeightDp + 14f).coerceIn(200f, 340f)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Increase height", tint = accent)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent)
+                        .clickable { showResizeControls = false }
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "ပြီးပြီ",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = LocalKeyboardFontFamily.current
+                    )
+                }
             }
-            ToolActionTile("Stickers", Icons.Rounded.StickyNote2, cardBg, textColor, Modifier.weight(1f).fillMaxHeight()) {
-                onOpenPanel(ActivePanel.GIF_STICKERS)
-            }
-            ToolActionTile("Translate", Icons.Rounded.Translate, cardBg, textColor, Modifier.weight(1f).fillMaxHeight()) {
-                onOpenPanel(ActivePanel.TRANSLATE)
-            }
-            ToolActionTile("Cursor", Icons.Rounded.OpenWith, cardBg, textColor, Modifier.weight(1f).fillMaxHeight()) {
-                onOpenPanel(ActivePanel.CURSOR_TOOLS)
+        } else {
+            // 2-column Gboard-inspired frosted pill grid with crisp, unclipped Myanmar labels
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GboardToolPill(
+                        label = oneHandLabel,
+                        icon = Icons.Rounded.SwapHoriz,
+                        bg = if (oneHandedMode != "OFF") accent.copy(alpha = 0.24f) else pillBg,
+                        borderColor = if (oneHandedMode != "OFF") accent.copy(alpha = 0.6f) else pillBorder,
+                        iconTint = if (oneHandedMode != "OFF") accent else textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { onSetOneHandedMode(nextOneHand) }
+                    GboardToolPill(
+                        label = "စာသားပြင်ဆင်",
+                        icon = Icons.Rounded.OpenWith,
+                        bg = pillBg,
+                        borderColor = pillBorder,
+                        iconTint = textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { onOpenPanel(ActivePanel.CURSOR_TOOLS) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GboardToolPill(
+                        label = "ကလစ်ဘုတ်",
+                        icon = Icons.Rounded.ContentPaste,
+                        bg = pillBg,
+                        borderColor = pillBorder,
+                        iconTint = textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { onOpenPanel(ActivePanel.CLIPBOARD) }
+                    GboardToolPill(
+                        label = "ဘာသာပြန်",
+                        icon = Icons.Rounded.Translate,
+                        bg = pillBg,
+                        borderColor = pillBorder,
+                        iconTint = textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { onOpenPanel(ActivePanel.TRANSLATE) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GboardToolPill(
+                        label = "နံပါတ်ပြား",
+                        icon = Icons.Rounded.Dialpad,
+                        bg = pillBg,
+                        borderColor = pillBorder,
+                        iconTint = textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { onOpenNumberPad() }
+                    GboardToolPill(
+                        label = "အရွယ်ပြင်ရန်",
+                        icon = Icons.Rounded.Height,
+                        bg = pillBg,
+                        borderColor = pillBorder,
+                        iconTint = textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { showResizeControls = true }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GboardToolPill(
+                        label = "မျှဝေရန်",
+                        icon = Icons.Rounded.Share,
+                        bg = pillBg,
+                        borderColor = pillBorder,
+                        iconTint = textColor,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) {
+                        runCatching {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "မကွေးကီးဘုတ် (MAGWAY KEYBOARD) — Myanmar Unicode Keyboard")
+                            }
+                            val chooser = Intent.createChooser(sendIntent, "Share MAGWAY KEYBOARD").apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(chooser)
+                        }
+                    }
+                    GboardToolPill(
+                        label = "ဆက်တင်များ",
+                        icon = Icons.Rounded.Settings,
+                        bg = accent.copy(alpha = 0.22f),
+                        borderColor = accent.copy(alpha = 0.55f),
+                        iconTint = accent,
+                        textColor = textColor,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    ) { onOpenSettings() }
+                }
             }
         }
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val nextOneHand = when (oneHandedMode) {
-                "OFF" -> "LEFT"
-                "LEFT" -> "RIGHT"
-                else -> "OFF"
-            }
-            val oneHandLabel = when (oneHandedMode) {
-                "LEFT" -> "Left Mode"
-                "RIGHT" -> "Right Mode"
-                else -> "One-Hand"
-            }
-            ToolActionTile(oneHandLabel, Icons.Rounded.SwapHoriz, cardBg, textColor, Modifier.weight(1f).fillMaxHeight()) {
-                onSetOneHandedMode(nextOneHand)
-            }
-            ToolActionTile("Themes", Icons.Rounded.Palette, cardBg, textColor, Modifier.weight(1f).fillMaxHeight(), onOpenThemes)
-            ToolActionTile("Clipboard", Icons.Rounded.ContentPaste, cardBg, textColor, Modifier.weight(1f).fillMaxHeight()) {
-                onOpenPanel(ActivePanel.CLIPBOARD)
-            }
-            ToolActionTile("Settings", Icons.Rounded.Settings, accent.copy(alpha = 0.24f), accent, Modifier.weight(1f).fillMaxHeight(), onOpenSettings)
-        }
+@Composable
+private fun GboardToolPill(
+    label: String,
+    icon: ImageVector,
+    bg: Color,
+    borderColor: Color,
+    iconTint: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(bg)
+            .border(0.9.dp, borderColor, RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = iconTint,
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = LocalKeyboardFontFamily.current,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

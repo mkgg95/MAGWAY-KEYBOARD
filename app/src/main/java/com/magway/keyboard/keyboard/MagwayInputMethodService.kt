@@ -157,7 +157,10 @@ class MagwayInputMethodService :
                     onRunTranslate = { controller.runTranslate() },
                     onInsertTranslatedText = { controller.insertTranslatedText(it) },
                     onGlidePreview = controller::previewGlidePath,
-                    onCommitGlide = controller::commitGlidePath
+                    onCommitGlide = controller::commitGlidePath,
+                    onAdjustHeight = { h ->
+                        serviceScope.launch { app.settingsRepository.setKeyboardHeightDp(h) }
+                    }
                 )
             }
         }

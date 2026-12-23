@@ -283,15 +283,6 @@ fun MagwayAppRoot(
             colorScheme = MaterialTheme.colorScheme,
             typography = dynamicTypography
         ) {
-        if (!hasLoadedSettings && startRoute == Routes.WELCOME) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            )
-            return@MaterialTheme
-        }
-
         LaunchedEffect(pendingPostOnboardingRoute) {
             val target = pendingPostOnboardingRoute ?: return@LaunchedEffect
             navController.navigate(target) {
