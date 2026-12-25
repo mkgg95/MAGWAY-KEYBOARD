@@ -7,6 +7,12 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -85,7 +91,15 @@ import com.magway.keyboard.engine.VoiceState
 import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.keyboard.KeyboardLanguage
 import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.theme.EmbossedKeycapOverlay
+import com.magway.keyboard.theme.KeyboardBackdropSurface
+import com.magway.keyboard.theme.KeyboardLedMode
 import com.magway.keyboard.theme.KeyboardTheme
+import com.magway.keyboard.theme.LedBackdropOverlay
+import com.magway.keyboard.theme.StyledKeyLabel
+import com.magway.keyboard.theme.TextEffectConfig
+import com.magway.keyboard.theme.computeKeycapBevelColor
+import com.magway.keyboard.theme.computeLedColorAt
 import com.magway.keyboard.ui.ImeStatus
 import com.magway.keyboard.ui.LocalAppStrings
 import com.magway.keyboard.ui.components.CompactSectionHeader
@@ -94,8 +108,11 @@ import com.magway.keyboard.ui.components.ProductSurfaceCard
 import com.magway.keyboard.ui.components.Secondary3DButton
 import com.magway.keyboard.ui.components.StatusBadge
 import com.magway.keyboard.ui.components.StatusTone
+import com.magway.keyboard.ui.theme.LocalKeyboardFontFamily
+import com.magway.keyboard.ui.theme.OutfitFontFamily
 import com.magway.keyboard.ui.theme.StatusSuccess
 import com.magway.keyboard.ui.theme.StatusWarning
+import androidx.compose.ui.graphics.luminance
 
 @Composable
 fun WelcomeScreen(
@@ -110,6 +127,7 @@ fun WelcomeScreen(
     onOpenClipboard: () -> Unit,
     onOpenVoiceSettings: () -> Unit,
     onOpenHelp: () -> Unit,
+    onSelectLedMode: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -143,22 +161,31 @@ fun WelcomeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Clean restrained header
+            // Elevated brand header with crisp geometric Outfit + Noto Sans Myanmar
             item {
                 Row(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 2.dp),
+                        .padding(top = 6.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (strings.isEnglish) "Home" else "ပင်မစာမျက်နှာ",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    Column {
+                        Text(
+                            text = if (strings.isEnglish) "MAGWAY KEYBOARD" else "မကွေးကီးဘုတ်",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = if (strings.isEnglish) OutfitFontFamily else LocalKeyboardFontFamily.current,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = if (strings.isEnglish) "3D Embossed · RGB LED Studio" else "ဖောင်းကြွ 3D · RGB LED ကီးဘုတ်",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     StatusBadge(
                         tone = if (isReady) StatusTone.SUCCESS else StatusTone.WARNING,
                         text = when {
@@ -166,6 +193,20 @@ fun WelcomeScreen(
                             imeStatus.isEnabledInSettings -> strings.statusNeedDefault
                             else -> strings.statusNeedEnable
                         }
+                    )
+                }
+            }
+
+            // Live 3D Embossed + RGB LED Showcase Hero Card
+            item {
+                Column(modifier = Modifier.widthIn(max = 560.dp)) {
+                    LiveLedKeyboardShowcaseCard(
+                        activeTheme = activeTheme,
+                        settings = settings,
+                        isEnglish = strings.isEnglish,
+                        onSelectLedMode = onSelectLedMode,
+                        onOpenPreview = onOpenPreview,
+                        onOpenAppearance = onOpenAppearance
                     )
                 }
             }
@@ -341,6 +382,321 @@ fun WelcomeScreen(
                 onOpenVoiceSettings()
             }
         )
+    }
+}
+
+@Composable
+private fun LiveLedKeyboardShowcaseCard(
+    activeTheme: KeyboardTheme,
+    settings: KeyboardSettings,
+    isEnglish: Boolean,
+    onSelectLedMode: (String) -> Unit,
+    onOpenPreview: () -> Unit,
+    onOpenAppearance: () -> Unit
+) {
+    val ledMode = remember(settings.ledMode) { KeyboardLedMode.fromId(settings.ledMode) }
+    val isLightBg = remember(activeTheme.backgroundColor) { Color(activeTheme.backgroundColor).luminance() > 0.5f }
+    val accent = Color(activeTheme.accentColor)
+    val shouldAnimate = ledMode.isAnimated && !settings.reducedMotion && !settings.performanceMode
+    val phaseState = if (shouldAnimate) {
+        val transition = rememberInfiniteTransition(label = "home_led_showcase")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = (4200f / settings.ledSpeed.coerceIn(0.4f, 2f)).toInt().coerceIn(1600, 9000), easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "home_led_phase"
+        )
+    } else null
+    val phaseProvider: () -> Float = remember(phaseState) { { phaseState?.value ?: 0.25f } }
+
+    val showcaseRows = remember {
+        listOf(
+            listOf("က", "ခ", "ဂ", "ဃ", "င", "စ", "ဆ"),
+            listOf("တ", "ထ", "ဒ", "န", "ပ", "ဖ", "မ")
+        )
+    }
+    val keyFace = Color(activeTheme.keyColor).copy(alpha = activeTheme.keyOpacity.coerceIn(0.75f, 1f))
+    val keyText = Color(activeTheme.keyTextColor)
+    val keyIsLight = keyFace.luminance() > 0.52f
+    val bevelColor = remember(keyFace, activeTheme.shadowIntensity) {
+        computeKeycapBevelColor(faceColor = keyFace, shadowIntensity = activeTheme.shadowIntensity.coerceAtLeast(0.55f))
+    }
+
+    ProductSurfaceCard(contentPadding = PaddingValues(12.dp)) {
+        // Live mini 3D + LED keycap stage
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .clickable(onClick = onOpenPreview)
+        ) {
+            KeyboardBackdropSurface(
+                theme = activeTheme,
+                performanceMode = settings.performanceMode,
+                reducedMotion = settings.reducedMotion,
+                isMiniPreview = true,
+                modifier = Modifier.matchParentSize()
+            )
+            if (ledMode != KeyboardLedMode.OFF) {
+                LedBackdropOverlay(
+                    mode = ledMode,
+                    intensity = settings.ledIntensity,
+                    accent = accent,
+                    isLightBackdrop = isLightBg,
+                    phaseProvider = phaseProvider,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                showcaseRows.forEachIndexed { rIdx, row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        row.forEachIndexed { cIdx, glyph ->
+                            val xNorm = cIdx.toFloat() / row.lastIndex.toFloat()
+                            val yNorm = rIdx.toFloat() / 2f
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .shadow(4.dp, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(bevelColor)
+                                    .padding(bottom = 3.5.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                keyFace.copy(alpha = (keyFace.alpha + 0.1f).coerceAtMost(1f)),
+                                                Color(activeTheme.keySecondaryColor).copy(alpha = keyFace.alpha)
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = 0.8.dp,
+                                        color = if (keyIsLight) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
+                                        shape = RoundedCornerShape(9.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EmbossedKeycapOverlay(
+                                    intensity = activeTheme.keyGlossIntensity.coerceAtLeast(0.4f),
+                                    isLightKey = keyIsLight,
+                                    isPressed = false,
+                                    accentColor = accent,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                                if (ledMode != KeyboardLedMode.OFF && ledMode != KeyboardLedMode.REACTIVE_PRESS) {
+                                    Canvas(modifier = Modifier.matchParentSize()) {
+                                        val live = computeLedColorAt(ledMode, phaseProvider(), xNorm, yNorm, accent)
+                                        drawRoundRect(
+                                            color = live.copy(alpha = (0.58f * settings.ledIntensity).coerceIn(0f, 0.9f)),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.0f),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f, 16f)
+                                        )
+                                    }
+                                }
+                                StyledKeyLabel(
+                                    text = glyph,
+                                    color = keyText,
+                                    fontSize = 19.sp,
+                                    lineHeight = 25.sp,
+                                    fontFamily = LocalKeyboardFontFamily.current,
+                                    fontWeight = FontWeight.Bold,
+                                    textEffect = TextEffectConfig(),
+                                    embossed = settings.embossedTextEnabled,
+                                    embossDepth = settings.embossedTextDepth,
+                                    isLightSurface = keyIsLight,
+                                    ledMode = ledMode,
+                                    ledIntensity = settings.ledIntensity,
+                                    ledAccentColor = accent,
+                                    ledPhaseProvider = phaseProvider,
+                                    keyXNorm = xNorm,
+                                    keyYNorm = yNorm
+                                )
+                            }
+                        }
+                    }
+                }
+                // Mini Spacebar & Accent Enter row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bevelColor)
+                            .padding(bottom = 3.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(keyFace),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StyledKeyLabel(
+                            text = if (settings.keyboardFontStyle == "NOTO_SERIF") "Serif" else "3D",
+                            color = keyText.copy(alpha = 0.94f),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            textEffect = TextEffectConfig(),
+                            embossed = settings.embossedTextEnabled,
+                            embossDepth = settings.embossedTextDepth * 0.85f,
+                            isLightSurface = keyIsLight,
+                            ledMode = ledMode,
+                            ledIntensity = settings.ledIntensity,
+                            ledAccentColor = accent,
+                            ledPhaseProvider = phaseProvider,
+                            keyXNorm = 0.1f,
+                            keyYNorm = 1f
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(3.8f)
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(bevelColor)
+                            .padding(bottom = 3.dp)
+                            .clip(CircleShape)
+                            .background(keyFace),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StyledKeyLabel(
+                            text = "မြန်မာ ယူနီကုတ်",
+                            color = keyText,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            fontFamily = LocalKeyboardFontFamily.current,
+                            fontWeight = FontWeight.Bold,
+                            textEffect = TextEffectConfig(),
+                            embossed = settings.embossedTextEnabled,
+                            embossDepth = settings.embossedTextDepth * 0.85f,
+                            isLightSurface = keyIsLight,
+                            ledMode = ledMode,
+                            ledIntensity = settings.ledIntensity,
+                            ledAccentColor = accent,
+                            ledPhaseProvider = phaseProvider,
+                            keyXNorm = 0.5f,
+                            keyYNorm = 1f
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(computeKeycapBevelColor(accent, isEnter = true))
+                            .padding(bottom = 3.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StyledKeyLabel(
+                            text = "LED",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            textEffect = TextEffectConfig(),
+                            embossed = settings.embossedTextEnabled,
+                            embossDepth = settings.embossedTextDepth * 0.85f,
+                            isLightSurface = false
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Quick one-tap LED Lighting switcher row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            KeyboardLedMode.entries.forEach { mode ->
+                val active = settings.ledMode.equals(mode.id, ignoreCase = true)
+                val colors = mode.previewColors.map { Color(it) }
+                Row(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer
+                        )
+                        .border(
+                            width = if (active) 1.3.dp else 0.7.dp,
+                            color = if (active) (colors.firstOrNull() ?: MaterialTheme.colorScheme.primary)
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            shape = CircleShape
+                        )
+                        .clickable { onSelectLedMode(mode.id) }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                        .testTag("home_led_${mode.id.lowercase()}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (colors.size >= 2) Brush.linearGradient(colors)
+                                else Brush.linearGradient(listOf(Color.Gray, Color.LightGray))
+                            )
+                    )
+                    Text(
+                        text = mode.label(isEnglish),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEnglish) "Active Theme: ${activeTheme.name}" else "လက်ရှိ Theme: ${activeTheme.nameMy}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (isEnglish) "Customize LED & Font" else "LED & Font ပြင်ဆင်",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenAppearance)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 

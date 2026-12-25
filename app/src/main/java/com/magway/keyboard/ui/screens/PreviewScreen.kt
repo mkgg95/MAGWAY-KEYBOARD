@@ -75,6 +75,7 @@ import com.magway.keyboard.keyboard.KeyboardController
 import com.magway.keyboard.keyboard.KeyboardLanguage
 import com.magway.keyboard.keyboard.MagwayKeyboardView
 import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.theme.KeyboardLedMode
 import com.magway.keyboard.theme.KeyboardTheme
 import com.magway.keyboard.ui.LocalAppStrings
 import com.magway.keyboard.ui.components.MagwaySlider
@@ -443,6 +444,54 @@ fun KeyboardPreviewScreen(
                     valueRange = 215f..325f,
                     compact = true
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    KeyboardLedMode.entries.forEach { mode ->
+                        val active = settings.ledMode.equals(mode.id, ignoreCase = true)
+                        val colors = mode.previewColors.map { Color(it) }
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainer
+                                )
+                                .border(
+                                    width = if (active) 1.2.dp else 0.7.dp,
+                                    color = if (active) (colors.firstOrNull() ?: MaterialTheme.colorScheme.primary)
+                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                    shape = CircleShape
+                                )
+                                .clickable { scope.launch { app.settingsRepository.setLedMode(mode.id) } }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (colors.size >= 2) Brush.linearGradient(colors)
+                                        else Brush.linearGradient(listOf(Color.Gray, Color.LightGray))
+                                    )
+                            )
+                            Text(
+                                text = mode.label(strings.isEnglish),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -677,6 +726,9 @@ fun KeyboardPreviewScreen(
             onCommitGlide = previewController::commitGlidePath,
             onAdjustHeight = { h ->
                 scope.launch { app.settingsRepository.setKeyboardHeightDp(h) }
+            },
+            onSelectLedMode = { modeId ->
+                scope.launch { app.settingsRepository.setLedMode(modeId) }
             },
             applySystemNavPadding = false
         )

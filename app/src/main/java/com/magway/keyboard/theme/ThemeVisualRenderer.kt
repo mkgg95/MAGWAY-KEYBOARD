@@ -1,6 +1,8 @@
 package com.magway.keyboard.theme
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,14 +14,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
@@ -33,18 +36,25 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -54,18 +64,51 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Detects budget / low-RAM Android devices so heavy blur/animation work can be scaled down
+ * automatically while preserving crisp 3D keycaps and zero-lag typing.
+ */
+fun isLowEndDevice(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    if (am?.isLowRamDevice == true) return true
+    val maxHeapMb = Runtime.getRuntime().maxMemory() / (1024L * 1024L)
+    return maxHeapMb in 1..192
+}
+
+/**
+ * Ensures toolbar / suggestion chip text is always high-contrast against the actual toolbar surface,
+ * preventing dark-on-dark labels on themes that pair a dark tray with light keycaps (e.g. Rose Gold).
+ */
+fun resolveReadableToolbarTextColor(
+    toolbarColor: Color,
+    keyTextColor: Color
+): Color {
+    val toolbarIsLight = toolbarColor.luminance() > 0.44f
+    val textIsLight = keyTextColor.luminance() > 0.52f
+    return when {
+        toolbarIsLight && !textIsLight -> keyTextColor
+        !toolbarIsLight && textIsLight -> keyTextColor
+        toolbarIsLight -> Color(0xFF1E293B)
+        else -> Color(0xFFFFF8F5)
+    }
+}
+
+/**
+ * Resolves balanced rounded-square / squircle keycap shapes.
+ * Caps corner radii so narrow 10-key Myanmar caps never collapse into stretched vertical ovals.
+ */
 fun resolveKeyShape(
     style: KeyShapeStyle,
     cornerRadiusDp: Float,
     isSpaceKey: Boolean = false
 ): Shape = when (style) {
-    KeyShapeStyle.PILL -> if (isSpaceKey) CircleShape else RoundedCornerShape(20.dp)
-    KeyShapeStyle.SHARP -> RoundedCornerShape(4.dp)
-    KeyShapeStyle.SQUIRCLE -> RoundedCornerShape((cornerRadiusDp * 1.25f).coerceAtMost(18f).dp)
-    KeyShapeStyle.TACTILE_BEVEL -> RoundedCornerShape(cornerRadiusDp.coerceIn(5f, 14f).dp)
-    KeyShapeStyle.CUTE_CLOUD -> RoundedCornerShape((cornerRadiusDp * 1.35f).coerceIn(14f, 24f).dp)
+    KeyShapeStyle.PILL -> if (isSpaceKey) RoundedCornerShape(percent = 50) else RoundedCornerShape(cornerRadiusDp.coerceIn(7f, 10.5f).dp)
+    KeyShapeStyle.SHARP -> RoundedCornerShape(cornerRadiusDp.coerceIn(3f, 5.5f).dp)
+    KeyShapeStyle.SQUIRCLE -> RoundedCornerShape(cornerRadiusDp.coerceIn(6.5f, 10f).dp)
+    KeyShapeStyle.TACTILE_BEVEL -> RoundedCornerShape(cornerRadiusDp.coerceIn(6f, 9.5f).dp)
+    KeyShapeStyle.CUTE_CLOUD -> RoundedCornerShape(cornerRadiusDp.coerceIn(7.5f, 11f).dp)
     KeyShapeStyle.HEX_GAMING -> GenericShape { size, _ ->
-        val cut = (minOf(size.width, size.height) * 0.22f).coerceIn(4f, 14f)
+        val cut = (minOf(size.width, size.height) * 0.16f).coerceIn(3f, 9f)
         moveTo(cut, 0f)
         lineTo(size.width - cut, 0f)
         lineTo(size.width, cut)
@@ -76,7 +119,7 @@ fun resolveKeyShape(
         lineTo(0f, cut)
         close()
     }
-    KeyShapeStyle.ROUNDED -> RoundedCornerShape(cornerRadiusDp.dp)
+    KeyShapeStyle.ROUNDED -> RoundedCornerShape(cornerRadiusDp.coerceIn(5.5f, 9.5f).dp)
 }
 
 /**
@@ -153,6 +196,10 @@ fun EmbossedKeycapOverlay(
     isLightKey: Boolean,
     isPressed: Boolean = false,
     accentColor: Color = Color(0xFF38BDF8),
+    ledMode: KeyboardLedMode = KeyboardLedMode.OFF,
+    ledPhaseProvider: (() -> Float)? = null,
+    keyXNorm: Float = 0.5f,
+    keyYNorm: Float = 0.5f,
     modifier: Modifier = Modifier
 ) {
     val clamped = intensity.coerceIn(0f, 1f)
@@ -162,21 +209,26 @@ fun EmbossedKeycapOverlay(
         if (w <= 0f || h <= 0f) return@Canvas
 
         if (isPressed) {
+            val resolvedAccent = if (ledMode != KeyboardLedMode.OFF && ledPhaseProvider != null) {
+                computeLedColorAt(ledMode, ledPhaseProvider(), keyXNorm, keyYNorm, accentColor)
+            } else {
+                accentColor
+            }
             // Soft luminous press aura like an illuminated tactile keycap
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = if (isLightKey) 0.34f else 0.44f),
-                        accentColor.copy(alpha = 0.08f),
+                        resolvedAccent.copy(alpha = if (isLightKey) 0.36f else 0.48f),
+                        resolvedAccent.copy(alpha = 0.10f),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.5f, h * 0.5f),
-                    radius = maxOf(w, h) * 0.78f
+                    radius = maxOf(w, h) * 0.80f
                 )
             )
             drawLine(
                 brush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, Color.White.copy(alpha = 0.52f), Color.Transparent)
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.56f), Color.Transparent)
                 ),
                 start = Offset(w * 0.14f, h * 0.08f),
                 end = Offset(w * 0.86f, h * 0.08f),
@@ -239,8 +291,9 @@ fun KeycapGlossOverlay(
 }
 
 /**
- * Renders Myanmar-safe keycap labels with optional drop shadow and crisp outline stroke.
- * Never clips tall Myanmar stacked glyphs or dotted-circle vowel markers.
+ * Renders fast, crisp, Myanmar-safe 3D embossed keycap labels with ZERO GPU offscreen layers.
+ * Uses cached TextMeasurer + direct Canvas drawText passes so sculpted relief AND real-time
+ * RGB LED sweeps run smoothly even on low-end / budget Android devices with zero recompositions.
  */
 @Composable
 fun StyledKeyLabel(
@@ -253,64 +306,236 @@ fun StyledKeyLabel(
     textEffect: TextEffectConfig,
     modifier: Modifier = Modifier,
     textAlign: TextAlign = TextAlign.Center,
-    isMiniPreview: Boolean = false
+    isMiniPreview: Boolean = false,
+    embossed: Boolean = true,
+    embossDepth: Float = 0.85f,
+    isLightSurface: Boolean = color.luminance() < 0.45f,
+    isPressed: Boolean = false,
+    ledGlowColor: Color? = null,
+    ledMode: KeyboardLedMode = KeyboardLedMode.OFF,
+    ledIntensity: Float = 0.72f,
+    ledAccentColor: Color = Color(0xFF38BDF8),
+    ledPhaseProvider: (() -> Float)? = null,
+    keyXNorm: Float = 0.5f,
+    keyYNorm: Float = 0.5f
 ) {
     val density = LocalDensity.current
-    val shadow = if (textEffect.hasShadow) {
-        val blurPx = with(density) { (textEffect.shadowRadiusDp * if (isMiniPreview) 0.55f else 1f).dp.toPx() }
-        Shadow(
-            color = Color.Black.copy(alpha = textEffect.shadowAlpha.coerceIn(0f, 1f)),
-            offset = Offset(0f, if (isMiniPreview) 0.8f else 1.6f),
-            blurRadius = blurPx
-        )
+    val depthScale = embossDepth.coerceIn(0.25f, 1.35f) * (if (isMiniPreview) 0.52f else 1f)
+    val shouldEmboss = embossed && depthScale > 0.12f
+    val hasDynamicLed = ledMode != KeyboardLedMode.OFF &&
+        ledPhaseProvider != null &&
+        ledIntensity > 0.04f &&
+        (ledMode != KeyboardLedMode.REACTIVE_PRESS || isPressed)
+
+    val bevelLowerColor = remember(color, isLightSurface) {
+        if (isLightSurface) {
+            // Soft cool-slate / hue-tinted recessed bevel rather than flat dark mud
+            Color(
+                red = (color.red * 0.55f + 0.25f).coerceIn(0f, 1f),
+                green = (color.green * 0.55f + 0.25f).coerceIn(0f, 1f),
+                blue = (color.blue * 0.62f + 0.28f).coerceIn(0f, 1f),
+                alpha = 0.36f
+            )
+        } else {
+            Color(0xFF000000).copy(alpha = 0.62f)
+        }
+    }
+    val upperHighlightColor = remember(isLightSurface) {
+        if (isLightSurface) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.18f)
+    }
+
+    val contactShadow = if (textEffect.hasShadow || ledGlowColor != null) {
+        when {
+            ledGlowColor != null && ledGlowColor.alpha > 0.05f -> Shadow(
+                color = ledGlowColor.copy(alpha = if (isPressed) 0.85f else 0.55f),
+                offset = Offset(0f, if (isMiniPreview) 0.8f else 1.8f),
+                blurRadius = with(density) { (if (isPressed) 6.dp else 3.5.dp).toPx() * (if (isMiniPreview) 0.55f else 1f) }
+            )
+            textEffect.hasShadow && !isLightSurface -> Shadow(
+                color = Color.Black.copy(alpha = textEffect.shadowAlpha.coerceIn(0f, 0.72f)),
+                offset = Offset(0f, if (isMiniPreview) 0.8f else 1.8f),
+                blurRadius = with(density) { (textEffect.shadowRadiusDp * if (isMiniPreview) 0.55f else 1f).dp.toPx() }
+            )
+            else -> null
+        }
     } else {
         null
     }
 
-    if (textEffect.hasOutline && !isMiniPreview) {
-        val strokePx = with(density) { (textEffect.outlineWidthDp * 1.6f).dp.toPx().coerceAtLeast(0.8f) }
-        Box(modifier = modifier) {
-            Text(
-                text = text,
-                color = Color(textEffect.outlineColor),
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-                fontFamily = fontFamily,
-                fontWeight = fontWeight,
-                textAlign = textAlign,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(
-                    drawStyle = Stroke(width = strokePx, join = StrokeJoin.Round)
-                )
-            )
-            Text(
-                text = text,
-                color = color,
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-                fontFamily = fontFamily,
-                fontWeight = fontWeight,
-                textAlign = textAlign,
-                maxLines = 1,
-                softWrap = false,
-                style = TextStyle(shadow = shadow)
-            )
-        }
-    } else {
-        Text(
-            text = text,
-            color = color,
+    val textMeasurer = rememberTextMeasurer()
+    val baseStyle = remember(fontSize, lineHeight, fontFamily, fontWeight, textAlign, contactShadow) {
+        TextStyle(
             fontSize = fontSize,
             lineHeight = lineHeight,
             fontFamily = fontFamily,
             fontWeight = fontWeight,
             textAlign = textAlign,
+            shadow = contactShadow
+        )
+    }
+    val layoutResult = remember(text, baseStyle) {
+        textMeasurer.measure(
+            text = text,
+            style = baseStyle,
             maxLines = 1,
             softWrap = false,
-            style = if (shadow != null) TextStyle(shadow = shadow) else TextStyle.Default,
-            modifier = modifier
+            overflow = TextOverflow.Clip
         )
+    }
+    val padHPx = with(density) { (if (isMiniPreview) 1.dp else 2.5.dp).toPx() }
+    val padVPx = with(density) { (if (isMiniPreview) 1.dp else 2.5.dp).toPx() }
+    val boxW = with(density) { (layoutResult.size.width + padHPx * 2f).toDp() }
+    val boxH = with(density) { (layoutResult.size.height + padVPx * 2f).toDp() }
+    val stepPx = with(density) { (if (isPressed) 0.35.dp else 0.95.dp).toPx() * depthScale }
+    val faceColor = if (isPressed && hasDynamicLed && !isLightSurface) Color.White else color
+
+    Canvas(modifier = modifier.size(boxW, boxH)) {
+        val drawX = (size.width - layoutResult.size.width) * 0.5f
+        val drawY = (size.height - layoutResult.size.height) * 0.5f
+        val origin = Offset(drawX, drawY)
+
+        if (shouldEmboss) {
+            // 1. Crisp upper rim highlight gives sculpted porcelain/injected-keycap depth
+            drawText(
+                textLayoutResult = layoutResult,
+                color = upperHighlightColor,
+                topLeft = Offset(drawX - stepPx * 0.35f, drawY - stepPx * 0.85f)
+            )
+            // 2. Tight lower bevel wall grounds the raised glyph firmly into the key dome
+            drawText(
+                textLayoutResult = layoutResult,
+                color = bevelLowerColor,
+                topLeft = Offset(drawX + stepPx * 0.45f, drawY + stepPx * 1.10f)
+            )
+        }
+
+        if (hasDynamicLed && ledPhaseProvider != null) {
+            val phase = ledPhaseProvider()
+            val liveTint = computeLedTextColor(
+                mode = ledMode,
+                phase = phase,
+                xNorm = keyXNorm,
+                yNorm = keyYNorm,
+                isLightKeycap = isLightSurface,
+                accent = ledAccentColor,
+                intensity = ledIntensity,
+                isPressed = isPressed
+            )
+            // Subtle backlit halo on dark or pressed keys — zero offscreen layers!
+            if (!isMiniPreview && (!isLightSurface || isPressed)) {
+                val raw = computeLedColorAt(ledMode, phase, keyXNorm, keyYNorm, ledAccentColor)
+                val glowAlpha = (if (isPressed) 0.46f else 0.24f) * ledIntensity
+                val radius = maxOf(size.width, size.height) * 0.85f
+                if (radius > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(raw.copy(alpha = glowAlpha), Color.Transparent),
+                            center = center,
+                            radius = radius
+                        ),
+                        radius = radius,
+                        center = center
+                    )
+                }
+            }
+            drawText(
+                textLayoutResult = layoutResult,
+                color = liveTint,
+                topLeft = origin
+            )
+        } else {
+            drawText(
+                textLayoutResult = layoutResult,
+                color = faceColor,
+                topLeft = origin
+            )
+        }
+    }
+}
+
+/**
+ * Renders action keycap icons (Shift, Backspace, Globe, Enter, Space) with crisp 3D embossed relief
+ * and ZERO offscreen GPU layers via VectorPainter + direct Canvas ColorFilter tinting.
+ */
+@Composable
+fun EmbossedKeyIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    size: Dp,
+    embossed: Boolean = true,
+    embossDepth: Float = 0.85f,
+    isLightSurface: Boolean = tint.luminance() < 0.45f,
+    isPressed: Boolean = false,
+    ledMode: KeyboardLedMode = KeyboardLedMode.OFF,
+    ledIntensity: Float = 0.72f,
+    ledAccentColor: Color = Color(0xFF38BDF8),
+    ledPhaseProvider: (() -> Float)? = null,
+    keyXNorm: Float = 0.5f,
+    keyYNorm: Float = 0.5f,
+    modifier: Modifier = Modifier
+) {
+    val hasDynamicLed = ledMode != KeyboardLedMode.OFF &&
+        ledPhaseProvider != null &&
+        ledIntensity > 0.04f &&
+        (ledMode != KeyboardLedMode.REACTIVE_PRESS || isPressed)
+
+    val density = LocalDensity.current
+    val scale = embossDepth.coerceIn(0.25f, 1.35f)
+    val shadowPx = with(density) { (if (isPressed) 0.40.dp else 1.0.dp).toPx() * scale }
+    val lowerColor = if (isLightSurface) Color.Black.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.62f)
+    val upperHighlight = if (isLightSurface) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.16f)
+
+    if (!hasDynamicLed && !embossed) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier.size(size)
+        )
+        return
+    }
+
+    val painter = rememberVectorPainter(imageVector)
+    val extraPad = 2.dp
+    val extraPx = with(density) { extraPad.toPx() }
+    val iconPx = with(density) { size.toPx() }
+    val iconSize = Size(iconPx, iconPx)
+
+    Box(modifier = modifier.size(size + extraPad * 2), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            if (embossed) {
+                translate(left = extraPx - shadowPx * 0.30f, top = extraPx - shadowPx * 0.70f) {
+                    with(painter) {
+                        draw(size = iconSize, colorFilter = ColorFilter.tint(upperHighlight))
+                    }
+                }
+                translate(left = extraPx + shadowPx * 0.45f, top = extraPx + shadowPx * 1.05f) {
+                    with(painter) {
+                        draw(size = iconSize, colorFilter = ColorFilter.tint(lowerColor))
+                    }
+                }
+            }
+            val faceTint = if (hasDynamicLed && ledPhaseProvider != null) {
+                computeLedTextColor(
+                    mode = ledMode,
+                    phase = ledPhaseProvider(),
+                    xNorm = keyXNorm,
+                    yNorm = keyYNorm,
+                    isLightKeycap = isLightSurface,
+                    accent = ledAccentColor,
+                    intensity = ledIntensity,
+                    isPressed = isPressed
+                )
+            } else {
+                tint
+            }
+            translate(left = extraPx, top = extraPx) {
+                with(painter) {
+                    draw(size = iconSize, colorFilter = ColorFilter.tint(faceTint))
+                }
+            }
+        }
     }
 }
 

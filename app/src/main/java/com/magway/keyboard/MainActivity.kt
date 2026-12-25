@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -404,7 +405,8 @@ fun MagwayAppRoot(
                                 onOpenAppearance = { navController.navigate(Routes.APPEARANCE_SETTINGS) },
                                 onOpenClipboard = { navController.navigate(Routes.CLIPBOARD_SETTINGS) },
                                 onOpenVoiceSettings = { navController.navigate(Routes.VOICE_SETTINGS) },
-                                onOpenHelp = { navController.navigate(Routes.HELP) }
+                                onOpenHelp = { navController.navigate(Routes.HELP) },
+                                onSelectLedMode = vm::setLedMode
                             )
                         }
                         composable(Routes.ACTIVATION) {
@@ -431,10 +433,12 @@ fun MagwayAppRoot(
                             ThemeGalleryScreen(
                                 allThemes = allThemes,
                                 activeThemeId = activeTheme.id,
+                                activeLedModeId = settings.ledMode,
                                 favoriteThemeIds = settings.favoriteThemeIds,
                                 recentThemeIds = settings.recentThemeIds,
                                 storageSummary = themeStorage,
                                 onApplyTheme = vm::applyTheme,
+                                onSelectLedMode = vm::setLedMode,
                                 onDownloadThemePack = vm::downloadThemePack,
                                 onRemoveThemePack = vm::removeThemePack,
                                 onClearThemeCache = vm::clearThemeCache,
@@ -578,6 +582,11 @@ fun MagwayAppRoot(
                                 onToggleKeyPressAnimation = vm::setKeyPressAnimationEnabled,
                                 onOpacityChange = vm::setKeyboardOpacityOverride,
                                 onSelectFontStyle = vm::setKeyboardFontStyle,
+                                onSelectLedMode = vm::setLedMode,
+                                onLedIntensityChange = vm::setLedIntensity,
+                                onLedSpeedChange = vm::setLedSpeed,
+                                onToggleEmbossedText = vm::setEmbossedTextEnabled,
+                                onEmbossedTextDepthChange = vm::setEmbossedTextDepth,
                                 onImportCustomFont = vm::importCustomFontFromUri,
                                 onClearCustomFont = vm::clearCustomFont,
                                 onOpenThemes = { navigateTopLevel(Routes.THEMES) },
@@ -782,14 +791,18 @@ private fun FloatingBottomNavBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 52.dp)
+                            .defaultMinSize(minHeight = 56.dp)
+                            .then(
+                                if (selected) Modifier.shadow(2.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF6366F1).copy(alpha = 0.18f))
+                                else Modifier
+                            )
                             .clip(RoundedCornerShape(20.dp))
                             .background(pillColor)
                             .then(
                                 if (selected) {
                                     Modifier.border(
                                         width = 1.dp,
-                                        color = Color(0xFF6366F1).copy(alpha = 0.16f),
+                                        color = Color(0xFF6366F1).copy(alpha = 0.24f),
                                         shape = RoundedCornerShape(20.dp)
                                     )
                                 } else {
@@ -797,7 +810,7 @@ private fun FloatingBottomNavBar(
                                 }
                             )
                             .clickable { onSelectTab(tab.route) }
-                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .padding(vertical = 7.dp, horizontal = 4.dp)
                             .testTag("nav_${tab.route}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -813,10 +826,10 @@ private fun FloatingBottomNavBar(
                                     scaleY = iconScale
                                 }
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(lineHeight = 16.sp),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,
                             maxLines = 1,

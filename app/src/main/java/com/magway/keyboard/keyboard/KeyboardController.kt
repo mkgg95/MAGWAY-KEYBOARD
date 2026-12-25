@@ -283,7 +283,9 @@ class KeyboardController(
         val elapsed = SystemClock.uptimeMillis() - lastSelfEditTimeMs
         // Ignore selection callbacks fired by our own commitText/deleteSurrounding calls.
         if (elapsed in 0..180L) return
-        _uiState.update { it.copy(pendingVisualE = false) }
+        if (_uiState.value.pendingVisualE) {
+            _uiState.update { if (it.pendingVisualE) it.copy(pendingVisualE = false) else it }
+        }
         refreshSuggestions()
     }
 
@@ -831,11 +833,13 @@ class KeyboardController(
 
     private fun syncUndoRedoFlags() {
         val allowed = !_uiState.value.isSensitiveField
+        val newUndo = allowed && undoStack.isNotEmpty()
+        val newRedo = allowed && redoStack.isNotEmpty()
+        val current = _uiState.value
+        if (current.canUndo == newUndo && current.canRedo == newRedo) return
         _uiState.update {
-            it.copy(
-                canUndo = allowed && undoStack.isNotEmpty(),
-                canRedo = allowed && redoStack.isNotEmpty()
-            )
+            if (it.canUndo == newUndo && it.canRedo == newRedo) it
+            else it.copy(canUndo = newUndo, canRedo = newRedo)
         }
     }
 
@@ -975,7 +979,12 @@ class KeyboardController(
                 )
                 val keepLen = (before.length - result.deleteBeforeCursor).coerceAtLeast(0)
                 cachedBefore = before.substring(0, keepLen) + result.commitText
-                _uiState.update { it.copy(pendingVisualE = result.pendingVisualE, shifted = false) }
+                if (state.pendingVisualE != result.pendingVisualE || state.shifted) {
+                    _uiState.update {
+                        if (it.pendingVisualE == result.pendingVisualE && !it.shifted) it
+                        else it.copy(pendingVisualE = result.pendingVisualE, shifted = false)
+                    }
+                }
             }
             KeyboardMode.KOREAN -> {
                 val before = inputTarget.getTextBeforeCursor(4)

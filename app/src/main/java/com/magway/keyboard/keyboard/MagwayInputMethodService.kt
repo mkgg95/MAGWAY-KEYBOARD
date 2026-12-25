@@ -160,6 +160,9 @@ class MagwayInputMethodService :
                     onCommitGlide = controller::commitGlidePath,
                     onAdjustHeight = { h ->
                         serviceScope.launch { app.settingsRepository.setKeyboardHeightDp(h) }
+                    },
+                    onSelectLedMode = { modeId ->
+                        serviceScope.launch { app.settingsRepository.setLedMode(modeId) }
                     }
                 )
             }

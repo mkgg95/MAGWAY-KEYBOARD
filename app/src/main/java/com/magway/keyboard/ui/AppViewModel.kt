@@ -261,6 +261,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.setKeyboardFontStyle(style)
     }
 
+    fun setLedMode(modeId: String) = viewModelScope.launch {
+        settingsRepository.setLedMode(modeId)
+    }
+
+    fun setLedIntensity(intensity: Float) = viewModelScope.launch {
+        settingsRepository.setLedIntensity(intensity)
+    }
+
+    fun setLedSpeed(speed: Float) = viewModelScope.launch {
+        settingsRepository.setLedSpeed(speed)
+    }
+
+    fun setEmbossedTextEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.setEmbossedTextEnabled(enabled)
+    }
+
+    fun setEmbossedTextDepth(depth: Float) = viewModelScope.launch {
+        settingsRepository.setEmbossedTextDepth(depth)
+    }
+
     fun importCustomFontFromUri(uri: Uri, onResult: (Result<String>) -> Unit) = viewModelScope.launch {
         val result = withContext(Dispatchers.IO) {
             runCatching {

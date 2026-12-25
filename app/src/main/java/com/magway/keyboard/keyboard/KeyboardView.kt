@@ -1,7 +1,12 @@
 package com.magway.keyboard.keyboard
 
 import android.content.Intent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -87,6 +92,7 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Remove
@@ -161,16 +167,20 @@ import com.magway.keyboard.engine.VoiceState
 import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.settings.KeyboardSettings
 import com.magway.keyboard.theme.DecorationLayer
+import com.magway.keyboard.theme.EmbossedKeyIcon
 import com.magway.keyboard.theme.EmbossedKeycapOverlay
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
 import com.magway.keyboard.theme.KeyboardBackdropSurface
+import com.magway.keyboard.theme.KeyboardLedMode
 import com.magway.keyboard.theme.KeyboardTheme
 import com.magway.keyboard.theme.KeycapGlossOverlay
+import com.magway.keyboard.theme.LedBackdropOverlay
 import com.magway.keyboard.theme.StyledKeyLabel
 import com.magway.keyboard.theme.ThemeDecorationsOverlay
 import com.magway.keyboard.theme.ThemeFontWeight
 import com.magway.keyboard.theme.computeKeycapBevelColor
+import com.magway.keyboard.theme.computeLedColorAt
 import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
 import androidx.compose.ui.graphics.SolidColor
@@ -243,6 +253,7 @@ fun MagwayKeyboardView(
     onGlidePreview: (List<String>) -> Unit = {},
     onCommitGlide: (List<String>) -> Unit = {},
     onAdjustHeight: (Float) -> Unit = {},
+    onSelectLedMode: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     applySystemNavPadding: Boolean = true
 ) {
@@ -250,8 +261,33 @@ fun MagwayKeyboardView(
         resolveKeyboardFontFamily(settings.keyboardFontStyle, settings.customFontPath)
     }
     CompositionLocalProvider(LocalKeyboardFontFamily provides activeFontFamily) {
+    val context = LocalContext.current
+    val isBudgetDevice = remember(context) { com.magway.keyboard.theme.isLowEndDevice(context) }
+    val effectivePerfMode = settings.performanceMode || isBudgetDevice
     val accent = Color(theme.accentColor)
     val keyText = Color(theme.keyTextColor)
+    val ledMode = remember(settings.ledMode) { KeyboardLedMode.fromId(settings.ledMode) }
+    val ledIntensity = if (effectivePerfMode) settings.ledIntensity * 0.65f else settings.ledIntensity
+    val isLightBackdrop = remember(theme.backgroundColor) { Color(theme.backgroundColor).luminance() > 0.5f }
+    val shouldAnimateLed = ledMode.isAnimated && !effectivePerfMode && !settings.reducedMotion
+    val ledPhaseState = if (shouldAnimateLed) {
+        val durationMs = (4200f / settings.ledSpeed.coerceIn(0.4f, 2.0f)).toInt().coerceIn(1400, 9500)
+        val transition = rememberInfiniteTransition(label = "kb_led_master")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = durationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "kb_led_phase"
+        )
+    } else {
+        null
+    }
+    val ledPhaseProvider: () -> Float = remember(ledPhaseState) {
+        { ledPhaseState?.value ?: 0.25f }
+    }
 
     val containerModifier = modifier
         .fillMaxWidth()
@@ -268,11 +304,22 @@ fun MagwayKeyboardView(
     Box(modifier = containerModifier) {
         KeyboardBackdropSurface(
             theme = theme,
-            performanceMode = settings.performanceMode,
+            performanceMode = effectivePerfMode,
             reducedMotion = settings.reducedMotion,
             isMiniPreview = false,
             modifier = Modifier.matchParentSize()
         )
+
+        if (ledMode != KeyboardLedMode.OFF) {
+            LedBackdropOverlay(
+                mode = ledMode,
+                intensity = ledIntensity,
+                accent = accent,
+                isLightBackdrop = isLightBackdrop,
+                phaseProvider = ledPhaseProvider,
+                modifier = Modifier.matchParentSize()
+            )
+        }
 
         if (theme.isGlassEnabled && !settings.performanceMode) {
             Box(
@@ -440,26 +487,45 @@ fun MagwayKeyboardView(
                         }
 
                         fun findKeyAt(localPos: Offset, onlyCharacter: Boolean = false): RegisteredKeyBounds? {
-                            val entries = keyBoundsMap.values.filter {
-                                it.id in validKeyIds && (!onlyCharacter || it.key.type == KeyType.CHARACTER)
-                            }
-                            entries.firstOrNull { localBoundsOf(it).contains(localPos) }?.let { return it }
-                            val inflated = entries.filter { localBoundsOf(it).inflate(hitPaddingPx).contains(localPos) }
-                            if (inflated.isNotEmpty()) {
-                                return inflated.minByOrNull { entry ->
-                                    val b = localBoundsOf(entry)
-                                    hypot(localPos.x - b.center.x, localPos.y - b.center.y)
+                            var exactMatch: RegisteredKeyBounds? = null
+                            var bestInflated: RegisteredKeyBounds? = null
+                            var bestInflatedDist = Float.MAX_VALUE
+                            var bestWide: RegisteredKeyBounds? = null
+                            var bestWideDist = Float.MAX_VALUE
+                            val widePad = hitPaddingPx * 2.5f
+
+                            for (entry in keyBoundsMap.values) {
+                                if (entry.id !in validKeyIds) continue
+                                if (onlyCharacter && entry.key.type != KeyType.CHARACTER) continue
+                                val b = localBoundsOf(entry)
+                                if (b.contains(localPos)) {
+                                    exactMatch = entry
+                                    break
+                                }
+                                if (localPos.x >= b.left - hitPaddingPx &&
+                                    localPos.x <= b.right + hitPaddingPx &&
+                                    localPos.y >= b.top - hitPaddingPx &&
+                                    localPos.y <= b.bottom + hitPaddingPx
+                                ) {
+                                    val d = hypot(localPos.x - b.center.x, localPos.y - b.center.y)
+                                    if (d < bestInflatedDist) {
+                                        bestInflatedDist = d
+                                        bestInflated = entry
+                                    }
+                                } else if (onlyCharacter &&
+                                    localPos.x >= b.left - widePad &&
+                                    localPos.x <= b.right + widePad &&
+                                    localPos.y >= b.top - widePad &&
+                                    localPos.y <= b.bottom + widePad
+                                ) {
+                                    val d = hypot(localPos.x - b.center.x, localPos.y - b.center.y)
+                                    if (d < bestWideDist) {
+                                        bestWideDist = d
+                                        bestWide = entry
+                                    }
                                 }
                             }
-                            return if (onlyCharacter) {
-                                entries.filter { localBoundsOf(it).inflate(hitPaddingPx * 2.5f).contains(localPos) }
-                                    .minByOrNull { entry ->
-                                        val b = localBoundsOf(entry)
-                                        hypot(localPos.x - b.center.x, localPos.y - b.center.y)
-                                    }
-                            } else {
-                                null
-                            }
+                            return exactMatch ?: bestInflated ?: bestWide
                         }
 
                         fun computeAltPopupStartX(entry: RegisteredKeyBounds, count: Int): Float {
@@ -479,8 +545,14 @@ fun MagwayKeyboardView(
                                 .weight(if (isOneHanded) 0.86f else 1f)
                                 .fillMaxHeight()
                                 .onGloballyPositioned { coords ->
-                                    containerOriginInRoot = coords.positionInRoot()
-                                    containerSizePx = coords.size
+                                    val pos = coords.positionInRoot()
+                                    if (abs(pos.x - containerOriginInRoot.x) > 1f || abs(pos.y - containerOriginInRoot.y) > 1f) {
+                                        containerOriginInRoot = pos
+                                    }
+                                    val sz = coords.size
+                                    if (abs(sz.width - containerSizePx.width) > 1 || abs(sz.height - containerSizePx.height) > 1) {
+                                        containerSizePx = sz
+                                    }
                                 }
                                 .pointerInput(Unit) {
                                     awaitEachGesture {
@@ -567,127 +639,130 @@ fun MagwayKeyboardView(
                                             }
                                         }
 
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!change.pressed) break
-                                            val pos = change.position
+                                        try {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) break
+                                                val pos = change.position
 
-                                            when {
-                                                // Press-and-slide alternate selection
-                                                activeAltKeyId != null && startKey.longPressOptions.isNotEmpty() -> {
-                                                    val count = startKey.longPressOptions.size
-                                                    val popupStartX = computeAltPopupStartX(startEntry, count)
-                                                    val rawIdx = ((pos.x - popupStartX - altPopupPadPx) / (altPillWidthPx + altPillGapPx)).toInt()
-                                                    val clampedIdx = rawIdx.coerceIn(0, count - 1)
-                                                    if (clampedIdx != highlightedAltIndex) {
-                                                        highlightedAltIndex = clampedIdx
-                                                        if (currentSettings.vibrationEnabled) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                when {
+                                                    // Press-and-slide alternate selection
+                                                    activeAltKeyId != null && startKey.longPressOptions.isNotEmpty() -> {
+                                                        val count = startKey.longPressOptions.size
+                                                        val popupStartX = computeAltPopupStartX(startEntry, count)
+                                                        val rawIdx = ((pos.x - popupStartX - altPopupPadPx) / (altPillWidthPx + altPillGapPx)).toInt()
+                                                        val clampedIdx = rawIdx.coerceIn(0, count - 1)
+                                                        if (clampedIdx != highlightedAltIndex) {
+                                                            highlightedAltIndex = clampedIdx
+                                                            if (currentSettings.vibrationEnabled) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                        }
+                                                        change.consume()
+                                                    }
+                                                    // Gboard Spacebar cursor trackpad
+                                                    startKey.type == KeyType.SPACE && !longPressed -> {
+                                                        val dxFromStep = pos.x - lastStepX
+                                                        totalSpaceMoved += abs(dxFromStep)
+                                                        if (abs(dxFromStep) >= spaceStepPx) {
+                                                            cursorMoved = true
+                                                            holdJob.cancel()
+                                                            val steps = (dxFromStep / spaceStepPx).toInt()
+                                                            if (steps != 0) {
+                                                                repeat(abs(steps).coerceAtMost(4)) {
+                                                                    if (steps > 0) currentOnCursorRight() else currentOnCursorLeft()
+                                                                }
+                                                                if (currentSettings.vibrationEnabled) {
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                }
+                                                                lastStepX += steps * spaceStepPx
+                                                                change.consume()
+                                                            }
+                                                        } else if (!cursorMoved && totalSpaceMoved > 18f) {
+                                                            holdJob.cancel()
                                                         }
                                                     }
-                                                    change.consume()
-                                                }
-                                                // Gboard Spacebar cursor trackpad
-                                                startKey.type == KeyType.SPACE && !longPressed -> {
-                                                    val dxFromStep = pos.x - lastStepX
-                                                    totalSpaceMoved += abs(dxFromStep)
-                                                    if (abs(dxFromStep) >= spaceStepPx) {
-                                                        cursorMoved = true
-                                                        holdJob.cancel()
-                                                        val steps = (dxFromStep / spaceStepPx).toInt()
-                                                        if (steps != 0) {
-                                                            repeat(abs(steps).coerceAtMost(4)) {
-                                                                if (steps > 0) currentOnCursorRight() else currentOnCursorLeft()
+                                                    // Gboard Backspace swipe-left delete-word
+                                                    startKey.type == KeyType.BACKSPACE -> {
+                                                        val dx = pos.x - startPos.x
+                                                        if (dx <= -backspaceSwipePx && !deletedWord) {
+                                                            deletedWord = true
+                                                            holdJob.cancel()
+                                                            currentOnDeleteWordBackward()
+                                                            if (currentSettings.vibrationEnabled) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            }
+                                                            change.consume()
+                                                        }
+                                                    }
+                                                    // Gboard Glide / Swipe Typing across letter keys
+                                                    isGlideMode && !longPressed -> {
+                                                        val dist = hypot(pos.x - startPos.x, pos.y - startPos.y)
+                                                        val hitChar = findKeyAt(pos, onlyCharacter = true)
+                                                        val enteredDifferentKey = hitChar != null && hitChar.id != startEntry.id
+                                                        if (!isGliding && (enteredDifferentKey || dist >= glideStartPx)) {
+                                                            isGliding = true
+                                                            holdJob.cancel()
+                                                            pressedKeyId = null
+                                                            glidePath.clear()
+                                                            glidePath.add(startKey.label)
+                                                            if (hitChar != null && hitChar.key.label != glidePath.lastOrNull()) {
+                                                                glidePath.add(hitChar.key.label)
+                                                            }
+                                                            hoveredGlideKeyId = hitChar?.id
+                                                            if (!currentSettings.performanceMode && !currentSettings.reducedMotion) {
+                                                                glideTrailPoints.clear()
+                                                                glideTrailPoints.add(startPos)
+                                                                glideTrailPoints.add(pos)
+                                                                isGlideVisualActive = true
                                                             }
                                                             if (currentSettings.vibrationEnabled) {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             }
-                                                            lastStepX += steps * spaceStepPx
+                                                            currentOnGlidePreview(glidePath.toList())
+                                                            change.consume()
+                                                        } else if (isGliding) {
+                                                            if (!currentSettings.performanceMode && !currentSettings.reducedMotion) {
+                                                                val lastPt = glideTrailPoints.lastOrNull()
+                                                                if (lastPt == null || hypot(pos.x - lastPt.x, pos.y - lastPt.y) >= 6f) {
+                                                                    glideTrailPoints.add(pos)
+                                                                    if (glideTrailPoints.size > 44) {
+                                                                        glideTrailPoints.removeAt(0)
+                                                                    }
+                                                                }
+                                                            }
+                                                            if (hitChar != null) {
+                                                                if (hitChar.id != hoveredGlideKeyId) {
+                                                                    hoveredGlideKeyId = hitChar.id
+                                                                    if (hitChar.key.label.isNotBlank() && glidePath.lastOrNull() != hitChar.key.label) {
+                                                                        glidePath.add(hitChar.key.label)
+                                                                        currentOnGlidePreview(glidePath.toList())
+                                                                    }
+                                                                }
+                                                            }
                                                             change.consume()
                                                         }
-                                                    } else if (!cursorMoved && totalSpaceMoved > 18f) {
-                                                        holdJob.cancel()
                                                     }
-                                                }
-                                                // Gboard Backspace swipe-left delete-word
-                                                startKey.type == KeyType.BACKSPACE -> {
-                                                    val dx = pos.x - startPos.x
-                                                    if (dx <= -backspaceSwipePx && !deletedWord) {
-                                                        deletedWord = true
-                                                        holdJob.cancel()
-                                                        currentOnDeleteWordBackward()
-                                                        if (currentSettings.vibrationEnabled) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    // Standard non-glide key drift cancellation
+                                                    !longPressed -> {
+                                                        val startBounds = localBoundsOf(startEntry)
+                                                        if (abs(pos.x - startPos.x) > startBounds.width * 1.4f ||
+                                                            abs(pos.y - startPos.y) > startBounds.height * 1.6f
+                                                        ) {
+                                                            cancelled = true
+                                                            pressedKeyId = null
+                                                            holdJob.cancel()
                                                         }
-                                                        change.consume()
-                                                    }
-                                                }
-                                                // Gboard Glide / Swipe Typing across letter keys
-                                                isGlideMode && !longPressed -> {
-                                                    val dist = hypot(pos.x - startPos.x, pos.y - startPos.y)
-                                                    val hitChar = findKeyAt(pos, onlyCharacter = true)
-                                                    val enteredDifferentKey = hitChar != null && hitChar.id != startEntry.id
-                                                    if (!isGliding && (enteredDifferentKey || dist >= glideStartPx)) {
-                                                        isGliding = true
-                                                        holdJob.cancel()
-                                                        pressedKeyId = null
-                                                        glidePath.clear()
-                                                        glidePath.add(startKey.label)
-                                                        if (hitChar != null && hitChar.key.label != glidePath.lastOrNull()) {
-                                                            glidePath.add(hitChar.key.label)
-                                                        }
-                                                        hoveredGlideKeyId = hitChar?.id
-                                                        if (!currentSettings.performanceMode && !currentSettings.reducedMotion) {
-                                                            glideTrailPoints.clear()
-                                                            glideTrailPoints.add(startPos)
-                                                            glideTrailPoints.add(pos)
-                                                            isGlideVisualActive = true
-                                                        }
-                                                        if (currentSettings.vibrationEnabled) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        }
-                                                        currentOnGlidePreview(glidePath.toList())
-                                                        change.consume()
-                                                    } else if (isGliding) {
-                                                        if (!currentSettings.performanceMode && !currentSettings.reducedMotion) {
-                                                            val lastPt = glideTrailPoints.lastOrNull()
-                                                            if (lastPt == null || hypot(pos.x - lastPt.x, pos.y - lastPt.y) >= 6f) {
-                                                                glideTrailPoints.add(pos)
-                                                                if (glideTrailPoints.size > 44) {
-                                                                    glideTrailPoints.removeAt(0)
-                                                                }
-                                                            }
-                                                        }
-                                                        if (hitChar != null) {
-                                                            if (hitChar.id != hoveredGlideKeyId) {
-                                                                hoveredGlideKeyId = hitChar.id
-                                                                if (hitChar.key.label.isNotBlank() && glidePath.lastOrNull() != hitChar.key.label) {
-                                                                    glidePath.add(hitChar.key.label)
-                                                                    currentOnGlidePreview(glidePath.toList())
-                                                                }
-                                                            }
-                                                        }
-                                                        change.consume()
-                                                    }
-                                                }
-                                                // Standard non-glide key drift cancellation
-                                                !longPressed -> {
-                                                    val startBounds = localBoundsOf(startEntry)
-                                                    if (abs(pos.x - startPos.x) > startBounds.width * 1.4f ||
-                                                        abs(pos.y - startPos.y) > startBounds.height * 1.6f
-                                                    ) {
-                                                        cancelled = true
-                                                        pressedKeyId = null
-                                                        holdJob.cancel()
                                                     }
                                                 }
                                             }
+                                        } finally {
+                                            holdJob.cancel()
+                                            pressedKeyId = null
+                                            hoveredGlideKeyId = null
+                                            isGlideVisualActive = false
                                         }
-
-                                        holdJob.cancel()
-                                        pressedKeyId = null
-                                        hoveredGlideKeyId = null
 
                                         val pickedAlt = if (activeAltKeyId != null && startKey.longPressOptions.isNotEmpty()) {
                                             startKey.longPressOptions.getOrNull(highlightedAltIndex)
@@ -695,7 +770,6 @@ fun MagwayKeyboardView(
                                             null
                                         }
                                         activeAltKeyId = null
-                                        isGlideVisualActive = false
 
                                         when {
                                             pickedAlt != null -> currentOnKeyPressed(startKey, pickedAlt)
@@ -842,6 +916,8 @@ fun MagwayKeyboardView(
                                             colIndex >= row.lastIndex - 1 -> Alignment.TopEnd
                                             else -> Alignment.TopCenter
                                         }
+                                        val keyXNorm = if (row.size <= 1) 0.5f else colIndex.toFloat() / row.lastIndex.toFloat()
+                                        val keyYNorm = if (rows.size <= 1) 0.5f else rowIndex.toFloat() / rows.lastIndex.toFloat()
                                         KeyboardKeyButton(
                                             key = key,
                                             theme = theme,
@@ -853,6 +929,11 @@ fun MagwayKeyboardView(
                                             showAlternatesPopup = activeAltKeyId == keyId,
                                             highlightedAltIndex = if (activeAltKeyId == keyId) highlightedAltIndex else -1,
                                             popupHorizontalAlignment = popupHorizontalAlignment,
+                                            ledMode = ledMode,
+                                            ledIntensity = ledIntensity,
+                                            ledPhaseProvider = ledPhaseProvider,
+                                            keyXNorm = keyXNorm,
+                                            keyYNorm = keyYNorm,
                                             onAltOptionClick = { alt ->
                                                 activeAltKeyId = null
                                                 onKeyPressed(key, alt)
@@ -1079,6 +1160,7 @@ fun MagwayKeyboardView(
                         theme = theme,
                         oneHandedMode = settings.oneHandedMode,
                         currentHeightDp = settings.keyboardHeightDp,
+                        currentLedModeId = settings.ledMode,
                         heightDp = bodyHeight,
                         onOpenPanel = onTogglePanel,
                         onOpenNumberPad = {
@@ -1088,6 +1170,7 @@ fun MagwayKeyboardView(
                             )
                         },
                         onAdjustHeight = onAdjustHeight,
+                        onSelectLedMode = onSelectLedMode,
                         onOpenThemes = onOpenThemes,
                         onOpenSettings = onOpenSettings,
                         onSetOneHandedMode = onSetOneHandedMode,
@@ -1110,10 +1193,12 @@ private fun KeyboardTopBar(
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val textColor = Color(theme.keyTextColor)
+    val barSolid = Color(theme.toolbarColor)
+    val barBg = barSolid.copy(alpha = 0.72f)
+    val toolbarIsLight = barSolid.luminance() > 0.44f
+    val textColor = com.magway.keyboard.theme.resolveReadableToolbarTextColor(barSolid, Color(theme.keyTextColor))
     val accentColor = Color(theme.accentColor)
-    val pillBg = Color(theme.specialKeyColor).copy(alpha = theme.keyOpacity)
-    val barBg = Color(theme.toolbarColor).copy(alpha = 0.55f)
+    val pillBg = if (toolbarIsLight) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.14f)
     val activeItems = toolbarItems.ifEmpty { KeyboardSettings.DEFAULT_TOOLBAR_ITEMS }
 
     Row(
@@ -1140,10 +1225,10 @@ private fun KeyboardTopBar(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (idx == 0) accentColor.copy(alpha = 0.24f) else pillBg)
+                            .background(if (idx == 0) accentColor.copy(alpha = if (toolbarIsLight) 0.22f else 0.36f) else pillBg)
                             .border(
                                 width = 0.8.dp,
-                                color = if (idx == 0) accentColor.copy(alpha = 0.55f) else textColor.copy(alpha = 0.14f),
+                                color = if (idx == 0) accentColor.copy(alpha = 0.60f) else textColor.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .clickable { onSuggestionClick(word) }
@@ -1155,7 +1240,7 @@ private fun KeyboardTopBar(
                             color = textColor,
                             fontSize = 14.sp,
                             fontFamily = LocalKeyboardFontFamily.current,
-                            fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1363,6 +1448,11 @@ private fun KeyboardKeyButton(
     showAlternatesPopup: Boolean = false,
     highlightedAltIndex: Int = -1,
     popupHorizontalAlignment: Alignment = Alignment.TopCenter,
+    ledMode: KeyboardLedMode = KeyboardLedMode.OFF,
+    ledIntensity: Float = 0.72f,
+    ledPhaseProvider: () -> Float = { 0f },
+    keyXNorm: Float = 0.5f,
+    keyYNorm: Float = 0.5f,
     onAltOptionClick: (String) -> Unit = {},
     onDismissAlternates: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -1599,12 +1689,42 @@ private fun KeyboardKeyButton(
         }
         if (!isNumpadFrameless && !settings.performanceMode && (effectiveGloss > 0.02f || isPressed)) {
             EmbossedKeycapOverlay(
-                intensity = effectiveGloss,
+                intensity = effectiveGloss.coerceAtLeast(0.28f),
                 isLightKey = isLightKeycap && !isEnter,
                 isPressed = isPressed,
                 accentColor = pressGlowColor,
+                ledMode = ledMode,
+                ledPhaseProvider = ledPhaseProvider,
+                keyXNorm = keyXNorm,
+                keyYNorm = keyYNorm,
                 modifier = Modifier.matchParentSize()
             )
+        }
+        // Zero-recomposition real-time LED rim halo drawn per-key on the GPU Canvas layer
+        if (!isNumpadFrameless && ledMode != KeyboardLedMode.OFF && ledIntensity > 0.05f &&
+            (ledMode != KeyboardLedMode.REACTIVE_PRESS || isPressed)
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val liveLed = computeLedColorAt(ledMode, ledPhaseProvider(), keyXNorm, keyYNorm, Color(theme.accentColor))
+                val strokeAlpha = (if (isPressed) 0.90f else if (isLightKeycap) 0.36f else 0.48f) * ledIntensity
+                val cr = androidx.compose.ui.geometry.CornerRadius(effectiveCornerRadius.dp.toPx(), effectiveCornerRadius.dp.toPx())
+                drawRoundRect(
+                    color = liveLed.copy(alpha = strokeAlpha.coerceIn(0f, 1f)),
+                    topLeft = Offset(1f, 1f),
+                    size = androidx.compose.ui.geometry.Size((size.width - 2f).coerceAtLeast(1f), (size.height - 2f).coerceAtLeast(1f)),
+                    cornerRadius = cr,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (isPressed) 3.0f else 1.5f)
+                )
+                if (isPressed || ledMode == KeyboardLedMode.CYBER_NEON || ledMode == KeyboardLedMode.RAINBOW_WAVE) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            1.0f to liveLed.copy(alpha = (if (isPressed) 0.38f else 0.14f) * ledIntensity)
+                        )
+                    )
+                }
+            }
         }
         if (isSpace && !settings.performanceMode && theme.decorations.any { it.layer == DecorationLayer.SPACEBAR }) {
             ThemeDecorationsOverlay(
@@ -1711,18 +1831,33 @@ private fun KeyboardKeyButton(
             )
         }
 
+        val useEmbossed = settings.embossedTextEnabled && !settings.performanceMode
+        val embossDepth = settings.embossedTextDepth
+        val activeLedMode = if (settings.performanceMode) KeyboardLedMode.OFF else ledMode
+        val ledAccent = Color(theme.accentColor)
+
         when (key.type) {
-            KeyType.BACKSPACE -> Icon(
+            KeyType.BACKSPACE -> EmbossedKeyIcon(
                 imageVector = Icons.AutoMirrored.Rounded.Backspace,
                 contentDescription = "Backspace",
                 tint = textColor,
-                modifier = Modifier.size(20.dp)
+                size = 21.dp,
+                embossed = useEmbossed,
+                embossDepth = embossDepth,
+                isLightSurface = isLightKeycap && !isEnter,
+                isPressed = isPressed,
+                ledMode = activeLedMode,
+                ledIntensity = ledIntensity,
+                ledAccentColor = ledAccent,
+                ledPhaseProvider = ledPhaseProvider,
+                keyXNorm = keyXNorm,
+                keyYNorm = keyYNorm
             )
             KeyType.SHIFT -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Icon(
+                EmbossedKeyIcon(
                     imageVector = when {
                         uiState.capsLock -> Icons.Rounded.KeyboardCapslock
                         uiState.shifted -> Icons.Rounded.ArrowUpward
@@ -1730,7 +1865,17 @@ private fun KeyboardKeyButton(
                     },
                     contentDescription = if (uiState.capsLock) "Caps Lock" else "Shift",
                     tint = textColor,
-                    modifier = Modifier.size(22.dp)
+                    size = 23.dp,
+                    embossed = useEmbossed,
+                    embossDepth = embossDepth,
+                    isLightSurface = isLightKeycap && !isEnter,
+                    isPressed = isPressed,
+                    ledMode = activeLedMode,
+                    ledIntensity = ledIntensity,
+                    ledAccentColor = ledAccent,
+                    ledPhaseProvider = ledPhaseProvider,
+                    keyXNorm = keyXNorm,
+                    keyYNorm = keyYNorm
                 )
                 if (uiState.capsLock) {
                     Spacer(modifier = Modifier.height(1.dp))
@@ -1743,56 +1888,106 @@ private fun KeyboardKeyButton(
                     )
                 }
             }
-            KeyType.LANGUAGE_SWITCH -> Icon(
+            KeyType.LANGUAGE_SWITCH -> EmbossedKeyIcon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = "Switch Language",
                 tint = textColor,
-                modifier = Modifier.size(20.dp)
+                size = 21.dp,
+                embossed = useEmbossed,
+                embossDepth = embossDepth,
+                isLightSurface = isLightKeycap && !isEnter,
+                isPressed = isPressed,
+                ledMode = activeLedMode,
+                ledIntensity = ledIntensity,
+                ledAccentColor = ledAccent,
+                ledPhaseProvider = ledPhaseProvider,
+                keyXNorm = keyXNorm,
+                keyYNorm = keyYNorm
             )
             KeyType.ENTER -> {
                 if (uiState.enterLabel == "↵") {
-                    Icon(
+                    EmbossedKeyIcon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
                         contentDescription = "Enter",
                         tint = textColor,
-                        modifier = Modifier.size(20.dp)
+                        size = 21.dp,
+                        embossed = useEmbossed,
+                        embossDepth = embossDepth,
+                        isLightSurface = false,
+                        isPressed = isPressed
                     )
                 } else {
-                    Text(
+                    StyledKeyLabel(
                         text = uiState.enterLabel,
                         color = textColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
                         fontFamily = LocalKeyboardFontFamily.current,
-                        maxLines = 1
+                        fontWeight = FontWeight.SemiBold,
+                        textEffect = theme.textEffect,
+                        embossed = useEmbossed,
+                        embossDepth = embossDepth,
+                        isLightSurface = false,
+                        isPressed = isPressed
                     )
                 }
             }
             KeyType.SPACE -> if (isNumberPad) {
-                Icon(
+                EmbossedKeyIcon(
                     imageVector = Icons.Rounded.SpaceBar,
                     contentDescription = "Space",
-                    tint = textColor.copy(alpha = 0.88f),
-                    modifier = Modifier.size(22.dp)
+                    tint = textColor.copy(alpha = 0.90f),
+                    size = 22.dp,
+                    embossed = useEmbossed,
+                    embossDepth = embossDepth,
+                    isLightSurface = isLightKeycap,
+                    isPressed = isPressed,
+                    ledMode = activeLedMode,
+                    ledIntensity = ledIntensity,
+                    ledAccentColor = ledAccent,
+                    ledPhaseProvider = ledPhaseProvider,
+                    keyXNorm = keyXNorm,
+                    keyYNorm = keyYNorm
                 )
             } else {
-                Text(
+                StyledKeyLabel(
                     text = if (settings.showLanguageOnSpacebar) key.label else "",
-                    color = textColor.copy(alpha = 0.90f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    color = textColor.copy(alpha = 0.94f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     fontFamily = LocalKeyboardFontFamily.current,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.SemiBold,
+                    textEffect = theme.textEffect,
+                    embossed = useEmbossed,
+                    embossDepth = embossDepth * 0.85f,
+                    isLightSurface = isLightKeycap,
+                    isPressed = isPressed,
+                    ledMode = activeLedMode,
+                    ledIntensity = ledIntensity,
+                    ledAccentColor = ledAccent,
+                    ledPhaseProvider = ledPhaseProvider,
+                    keyXNorm = keyXNorm,
+                    keyYNorm = keyYNorm
                 )
             }
-            KeyType.MODE_SWITCH, KeyType.KANA_TOGGLE -> Text(
+            KeyType.MODE_SWITCH, KeyType.KANA_TOGGLE -> StyledKeyLabel(
                 text = key.label,
                 color = textColor,
-                fontSize = if (key.label.length > 4) 11.sp else 13.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = if (key.label.length > 4) 12.sp else 14.sp,
+                lineHeight = 18.sp,
                 fontFamily = LocalKeyboardFontFamily.current,
-                maxLines = 1
+                fontWeight = FontWeight.SemiBold,
+                textEffect = theme.textEffect,
+                embossed = useEmbossed,
+                embossDepth = embossDepth * 0.88f,
+                isLightSurface = isLightKeycap && !isEnter,
+                isPressed = isPressed,
+                ledMode = activeLedMode,
+                ledIntensity = ledIntensity,
+                ledAccentColor = ledAccent,
+                ledPhaseProvider = ledPhaseProvider,
+                keyXNorm = keyXNorm,
+                keyYNorm = keyYNorm
             )
             else -> {
                 val displayText = KeyboardLayout.formatKeyDisplayLabel(key.label)
@@ -1809,34 +2004,44 @@ private fun KeyboardKeyButton(
                 }
                 val isStackedMyanmar = key.label.contains('\u1039')
                 val baseFontSize = when {
-                    isNumpadDigit -> 25f
-                    isNumberPad -> 18f
-                    isCompactRow -> (theme.fontSizeSp * 0.85f).coerceIn(12.5f, 16.5f)
+                    isNumpadDigit -> 26f
+                    isNumberPad -> 19f
+                    isCompactRow -> (theme.fontSizeSp * 0.88f).coerceIn(14f, 17.5f)
                     else -> theme.fontSizeSp
                 }
                 val widthScaleFactor = when {
-                    visibleBaseCount >= 3 -> 0.72f
-                    visibleBaseCount == 2 && isStackedMyanmar -> 0.82f
-                    visibleBaseCount == 2 -> 0.80f
-                    isStackedMyanmar -> 0.86f
+                    visibleBaseCount >= 3 -> 0.78f
+                    visibleBaseCount == 2 && isStackedMyanmar -> 0.86f
+                    visibleBaseCount == 2 -> 0.84f
+                    isStackedMyanmar -> 0.90f
                     else -> 1f
                 }
                 val hintPenalty = when {
                     showHint && isCompactRow -> 1.0f
-                    showHint -> 1.5f
-                    isMyanmarMark -> 0.5f
+                    showHint -> 1.2f
+                    isMyanmarMark -> 0.3f
                     else -> 0f
                 }
-                val resolvedFontSize = ((baseFontSize * widthScaleFactor) - hintPenalty).coerceAtLeast(11.5f)
+                val resolvedFontSize = ((baseFontSize * widthScaleFactor) - hintPenalty).coerceAtLeast(13.5f)
                 StyledKeyLabel(
                     text = displayText,
                     color = textColor,
                     fontSize = resolvedFontSize.sp,
-                    lineHeight = (resolvedFontSize + 6.5f).sp,
+                    lineHeight = (resolvedFontSize + 7f).sp,
                     fontFamily = LocalKeyboardFontFamily.current,
-                    fontWeight = if (isNumpadDigit) FontWeight.Medium else resolvedFontWeight,
+                    fontWeight = if (isNumpadDigit) FontWeight.SemiBold else resolvedFontWeight,
                     textEffect = if (settings.performanceMode) com.magway.keyboard.theme.TextEffectConfig() else theme.textEffect,
                     textAlign = TextAlign.Center,
+                    embossed = useEmbossed,
+                    embossDepth = embossDepth,
+                    isLightSurface = isLightKeycap && !isEnter,
+                    isPressed = isPressed,
+                    ledMode = activeLedMode,
+                    ledIntensity = ledIntensity,
+                    ledAccentColor = ledAccent,
+                    ledPhaseProvider = ledPhaseProvider,
+                    keyXNorm = keyXNorm,
+                    keyYNorm = keyYNorm,
                     modifier = Modifier
                         .padding(horizontal = 1.5.dp)
                         .then(
@@ -3480,10 +3685,12 @@ private fun MoreToolsPanel(
     theme: KeyboardTheme,
     oneHandedMode: String,
     currentHeightDp: Float,
+    currentLedModeId: String,
     heightDp: androidx.compose.ui.unit.Dp,
     onOpenPanel: (ActivePanel) -> Unit,
     onOpenNumberPad: () -> Unit,
     onAdjustHeight: (Float) -> Unit,
+    onSelectLedMode: (String) -> Unit,
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit,
     onSetOneHandedMode: (String) -> Unit,
@@ -3654,12 +3861,60 @@ private fun MoreToolsPanel(
                 }
             }
         } else {
+            // Compact one-tap RGB LED mode bar right inside More Tools
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                KeyboardLedMode.entries.forEach { mode ->
+                    val active = currentLedModeId.equals(mode.id, ignoreCase = true)
+                    val swatchColors = mode.previewColors.map { Color(it) }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (active) accent.copy(alpha = 0.28f) else pillBg)
+                            .border(
+                                width = if (active) 1.3.dp else 0.8.dp,
+                                color = if (active) swatchColors.firstOrNull() ?: accent else pillBorder,
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .clickable { onSelectLedMode(mode.id) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("more_led_${mode.id.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (swatchColors.size >= 2) Brush.linearGradient(swatchColors)
+                                    else Brush.linearGradient(listOf(Color.Gray, Color.LightGray))
+                                )
+                        )
+                        Text(
+                            text = mode.labelMy,
+                            color = textColor,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontFamily = LocalKeyboardFontFamily.current,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
             // 2-column Gboard-inspired frosted pill grid with crisp, unclipped Myanmar labels
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().weight(1f),

@@ -43,6 +43,8 @@ import com.magway.keyboard.theme.ThemeDecorationsOverlay
 import com.magway.keyboard.theme.computeKeycapBevelColor
 import com.magway.keyboard.theme.resolveKeyOverrideFor
 import com.magway.keyboard.theme.resolveKeyShape
+import com.magway.keyboard.theme.resolveReadableToolbarTextColor
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -496,12 +498,28 @@ fun TertiaryTextButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
-        content = content
-    )
+    val bgColor = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else LightDisabledContainer
+    val borderColor = if (enabled) MaterialTheme.colorScheme.outline.copy(alpha = 0.55f) else Color.Transparent
+    val tint = if (enabled) MaterialTheme.colorScheme.primary else LightDisabledContent
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(1.dp, borderColor, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            CompositionLocalProvider(LocalContentColor provides tint) {
+                content()
+            }
+        }
+    }
 }
 
 @Composable
@@ -1337,7 +1355,7 @@ fun MiniKeyboardPreview(
                 showLanguageSwitch = true
             )
         }
-        val mmFontSize = if (heightDp >= 140.dp) 7.4.sp else 6.4.sp
+        val mmFontSize = if (heightDp >= 140.dp) 8.4.sp else 7.3.sp
         val mmHintSize = if (heightDp >= 140.dp) 4.4.sp else 3.8.sp
 
         val miniKeyLipDp = (theme.keyDepth3dDp * 0.48f).coerceIn(0f, 2.2f).dp
@@ -1507,7 +1525,10 @@ fun MiniKeyboardPreview(
                                         fontWeight = keyWeight,
                                         fontFamily = NotoMyanmarFontFamily,
                                         textEffect = theme.textEffect,
-                                        isMiniPreview = true
+                                        isMiniPreview = true,
+                                        embossed = true,
+                                        embossDepth = 0.85f,
+                                        isLightSurface = capIsLight && !isEnter
                                     )
                                 }
                             }
@@ -1531,10 +1552,10 @@ fun MiniKeyboardPreview(
     val isDenseLayout = previewRows.row1.size >= 11
     val keyGap = if (isDenseLayout) 1.5.dp else 2.dp
     val letterFontSize = when {
-        isDenseLayout && heightDp >= 140.dp -> 8.6.sp
-        isDenseLayout -> 7.4.sp
-        heightDp >= 140.dp -> 9.5.sp
-        else -> 8.5.sp
+        isDenseLayout && heightDp >= 140.dp -> 9.6.sp
+        isDenseLayout -> 8.2.sp
+        heightDp >= 140.dp -> 10.6.sp
+        else -> 9.4.sp
     }
 
     Box(
@@ -1877,24 +1898,27 @@ fun InteractiveKeyboardPreview(
 
     val textCol = Color(theme.keyTextColor)
     val accentCol = Color(theme.accentColor)
-    val toolbarCol = Color(theme.toolbarColor).copy(alpha = 0.62f)
+    val toolbarSolidCol = Color(theme.toolbarColor)
+    val toolbarCol = toolbarSolidCol.copy(alpha = 0.80f)
+    val toolbarTextCol = resolveReadableToolbarTextColor(toolbarSolidCol, textCol)
+    val toolbarIsLight = toolbarSolidCol.luminance() > 0.44f
     val keyFontWeight = when (theme.fontWeight) {
-        com.magway.keyboard.theme.ThemeFontWeight.NORMAL -> FontWeight.Normal
-        com.magway.keyboard.theme.ThemeFontWeight.MEDIUM -> FontWeight.Medium
-        com.magway.keyboard.theme.ThemeFontWeight.SEMIBOLD -> FontWeight.SemiBold
+        com.magway.keyboard.theme.ThemeFontWeight.NORMAL -> FontWeight.Medium
+        com.magway.keyboard.theme.ThemeFontWeight.MEDIUM -> FontWeight.SemiBold
+        com.magway.keyboard.theme.ThemeFontWeight.SEMIBOLD -> FontWeight.Bold
     }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -1902,19 +1926,39 @@ fun InteractiveKeyboardPreview(
                 color = if (typedText.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium,
                 fontFamily = NotoMyanmarFontFamily,
+                lineHeight = 22.sp,
                 modifier = Modifier.weight(1f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            TextButton(onClick = { typedText = "" }) {
-                Text("Clear")
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f))
+                    .clickable { typedText = "" }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Clear",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
             }
         }
 
-        // Layout switcher bar: Myanmar / QWERTY English / 123 Symbols / Emoji Toolbar
+        // Sleek segmented pill layout switcher bar
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             PreviewLayoutTab.entries.forEach { tab ->
                 val selected = activeTab == tab
@@ -1922,12 +1966,15 @@ fun InteractiveKeyboardPreview(
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) accentCol.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainer)
-                        .border(
-                            1.dp,
-                            if (selected) accentCol else MaterialTheme.colorScheme.outline,
-                            RoundedCornerShape(10.dp)
+                        .then(
+                            if (selected) Modifier.shadow(2.dp, RoundedCornerShape(11.dp))
+                            else Modifier
+                        )
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
+                        .then(
+                            if (selected) Modifier.border(0.8.dp, accentCol.copy(alpha = 0.40f), RoundedCornerShape(11.dp))
+                            else Modifier
                         )
                         .clickable {
                             if (tab == PreviewLayoutTab.MYANMAR || tab == PreviewLayoutTab.ENGLISH) {
@@ -1936,15 +1983,16 @@ fun InteractiveKeyboardPreview(
                             activeTab = tab
                             shifted = false
                         }
-                        .padding(vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = NotoMyanmarFontFamily,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) accentCol else MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 16.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) accentCol else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -1982,37 +2030,49 @@ fun InteractiveKeyboardPreview(
                 modifier = Modifier.padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy((theme.keySpacingDp * 1.1f).dp)
             ) {
-                // Toolbar inside Preview matching real IME top bar
+                // Toolbar inside Preview matching real IME top bar with guaranteed contrast
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(32.dp)
+                        .height(34.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(toolbarCol)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("မင်္ဂလာပါ", "မကွေး", "ကျေးဇူး").forEach { chip ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("မင်္ဂလာပါ", "မကွေး", "ကျေးဇူး").forEachIndexed { idx, chip ->
+                            val chipBg = when {
+                                idx == 0 -> accentCol.copy(alpha = if (toolbarIsLight) 0.20f else 0.34f)
+                                toolbarIsLight -> Color.White.copy(alpha = 0.62f)
+                                else -> Color.White.copy(alpha = 0.14f)
+                            }
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(accentCol.copy(alpha = 0.18f))
+                                    .background(chipBg)
                                     .clickable { typedText += "$chip " }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
-                                Text(text = chip, color = textCol, fontSize = 10.sp, fontFamily = NotoMyanmarFontFamily)
+                                Text(
+                                    text = chip,
+                                    color = toolbarTextCol,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontFamily = NotoMyanmarFontFamily,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
                     if (activeTab == PreviewLayoutTab.EMOJI) {
                         Text(
                             text = "ကခ",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = NotoMyanmarFontFamily,
-                            color = textCol,
+                            color = toolbarTextCol,
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .clickable { activeTab = lastScriptTab }
@@ -2029,7 +2089,7 @@ fun InteractiveKeyboardPreview(
                             Icon(
                                 imageVector = Icons.Rounded.SentimentSatisfiedAlt,
                                 contentDescription = "Emoji panel",
-                                tint = textCol,
+                                tint = toolbarTextCol,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -2135,12 +2195,21 @@ fun InteractiveKeyboardPreview(
                         }
                     }
                 } else {
+                    val previewGapDp = (theme.keySpacingDp * 0.72f).coerceIn(2.4f, 3.6f)
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val maxRowKeys = rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 10
+                        val approxKeyW = ((maxWidth.value - previewGapDp * (maxRowKeys - 1)) / maxRowKeys).coerceAtLeast(22f)
+                        val balancedRowHeight = (approxKeyW * 1.15f).coerceIn(30f, 40f).dp
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy((previewGapDp * 1.15f).dp)
+                        ) {
                     rows.forEach { row ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp),
-                            horizontalArrangement = Arrangement.spacedBy(theme.keySpacingDp.dp)
+                                .height(balancedRowHeight),
+                            horizontalArrangement = Arrangement.spacedBy(previewGapDp.dp)
                         ) {
                             row.forEach { key ->
                                 var isPressed by remember { mutableStateOf(false) }
@@ -2354,19 +2423,25 @@ fun InteractiveKeyboardPreview(
                                                 text = display,
                                                 color = keyLabelCol,
                                                 fontSize = when {
-                                                    isSpace -> 10.sp
-                                                    key.type == com.magway.keyboard.keyboard.KeyType.MODE_SWITCH -> 9.5.sp
-                                                    else -> (theme.fontSizeSp * 0.64f).coerceIn(10f, 15.5f).sp
+                                                    isSpace -> 11.sp
+                                                    key.type == com.magway.keyboard.keyboard.KeyType.MODE_SWITCH -> 10.5.sp
+                                                    else -> (theme.fontSizeSp * 0.74f).coerceIn(12f, 17.5f).sp
                                                 },
-                                                lineHeight = 16.sp,
-                                                fontWeight = keyFontWeight,
+                                                lineHeight = 19.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 fontFamily = NotoMyanmarFontFamily,
-                                                textEffect = theme.textEffect
+                                                textEffect = theme.textEffect,
+                                                embossed = true,
+                                                embossDepth = 0.90f,
+                                                isLightSurface = isLightPreviewKey && !isEnter,
+                                                isPressed = isPressed
                                             )
                                         }
                                     }
                                 }
                             }
+                        }
+                    }
                         }
                     }
                 }

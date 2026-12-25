@@ -101,6 +101,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -126,6 +127,7 @@ import com.magway.keyboard.ui.components.CompactSliderRow
 import com.magway.keyboard.ui.components.CompactSwitchRow
 import com.magway.keyboard.ui.components.Destructive3DButton
 import com.magway.keyboard.ui.components.IconSwitchRow
+import com.magway.keyboard.ui.components.MagwaySlider
 import com.magway.keyboard.ui.components.MiniKeyboardPreview
 import com.magway.keyboard.ui.components.Primary3DButton
 import com.magway.keyboard.ui.components.ProductSurfaceCard
@@ -943,6 +945,11 @@ fun AppearanceSettingsScreen(
     onToggleKeyPressAnimation: (Boolean) -> Unit = {},
     onOpacityChange: (Float?) -> Unit = {},
     onSelectFontStyle: (String) -> Unit = {},
+    onSelectLedMode: (String) -> Unit = {},
+    onLedIntensityChange: (Float) -> Unit = {},
+    onLedSpeedChange: (Float) -> Unit = {},
+    onToggleEmbossedText: (Boolean) -> Unit = {},
+    onEmbossedTextDepthChange: (Float) -> Unit = {},
     onImportCustomFont: (Uri, (Result<String>) -> Unit) -> Unit = { _, _ -> },
     onClearCustomFont: () -> Unit = {},
     onOpenThemes: () -> Unit = {},
@@ -1100,35 +1107,36 @@ fun AppearanceSettingsScreen(
             }
         }
 
-        // Font Style & Custom .TTF Import (Padauk Rounded, Noto Sans Myanmar, or user's PaOhMyanmarPyum.ttf)
+        // Font Style & Custom .TTF Import (Noto Sans default, Noto Serif, Padauk, or Custom .ttf)
         item {
             Column(modifier = Modifier.widthIn(max = 600.dp)) {
                 ProductSurfaceCard {
                     Text(
-                        text = if (strings.isEnglish) "Keyboard Font Style" else "ကီးဘုတ် Font ပုံစံ",
+                        text = if (strings.isEnglish) "Myanmar & Keyboard Font" else "မြန်မာစာနှင့် ကီးဘုတ် Font",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = if (strings.isEnglish) {
-                            "Padauk is bundled for clean rounded Myanmar glyphs. Import your own .ttf/.otf font (such as PaOhMyanmarPyum.ttf from zFont2) anytime."
+                            "Choose sleek Noto Sans Myanmar (default), refined Noto Serif Myanmar, rounded Padauk, or import your own .ttf/.otf font."
                         } else {
-                            "Padauk (Rounded) Font ကို မူလထည့်သွင်းပေးထားပါသည်။ zFont2 မှ PaOhMyanmarPyum.ttf သို့မဟုတ် မိမိကြိုက်ရာ .ttf Font ဖိုင်ကို ကိုယ်တိုင် Import လုပ်သုံးနိုင်ပါသည်။"
+                            "ခေတ်မီလှပသော Noto Sans Myanmar (မူလ)၊ ဂန္ထဝင်ဆန်သော Noto Serif Myanmar၊ Padauk သို့မဟုတ် မိမိကြိုက်ရာ .ttf Font ဖိုင်ကို ရွေးချယ်အသုံးပြုနိုင်ပါသည်။"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(10.dp))
+                    val options = listOf(
+                        "NOTO" to "Noto Sans",
+                        "NOTO_SERIF" to "Noto Serif",
+                        "PADAUK" to "Padauk",
+                        "CUSTOM" to (settings.customFontName?.take(10) ?: "Custom")
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val options = listOf(
-                            "PADAUK" to "Padauk",
-                            "NOTO" to "Noto MM",
-                            "CUSTOM" to (settings.customFontName?.take(10) ?: "Custom")
-                        )
                         options.forEach { (styleCode, label) ->
                             val isSelected = settings.keyboardFontStyle == styleCode
                             val canSelect = styleCode != "CUSTOM" || !settings.customFontPath.isNullOrBlank()
@@ -1150,13 +1158,13 @@ fun AppearanceSettingsScreen(
                                         if (canSelect) onSelectFontStyle(styleCode)
                                         else fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
                                     color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -1185,7 +1193,7 @@ fun AppearanceSettingsScreen(
                             Secondary3DButton(
                                 onClick = {
                                     onClearCustomFont()
-                                    fontStatusMessage = "Padauk Font သို့ ပြန်ပြောင်းထားပါသည်"
+                                    fontStatusMessage = "Noto Sans Myanmar သို့ ပြန်ပြောင်းထားပါသည်"
                                 },
                                 height = 46.dp
                             ) {
@@ -1199,6 +1207,191 @@ fun AppearanceSettingsScreen(
                             text = fontStatusMessage!!,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        // RGB LED Lighting Studio Card
+        item {
+            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+                ProductSurfaceCard {
+                    Text(
+                        text = if (strings.isEnglish) "RGB LED Keyboard Lighting" else "ကီးဘုတ် RGB LED မီးအလင်းရောင်",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (strings.isEnglish) {
+                            "Choose animated LED glow strips, rim lights, and reactive press bursts around every 3D keycap."
+                        } else {
+                            "ကီးဘုတ်ဘောင်နှင့် 3D ခလုတ်တစ်ခုချင်းစီ၏ အနားသတ်များတွင် တောက်ပလှုပ်ရှားနေမည့် LED မီးပုံစံကို ရွေးချယ်ပါ။"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val ledRows = remember { com.magway.keyboard.theme.KeyboardLedMode.entries.chunked(2) }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ledRows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { mode ->
+                                    val active = settings.ledMode.equals(mode.id, ignoreCase = true)
+                                    val colors = mode.previewColors.map { Color(it) }
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 46.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (active) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainer
+                                            )
+                                            .border(
+                                                width = if (active) 1.6.dp else 0.8.dp,
+                                                color = if (active) (colors.firstOrNull() ?: MaterialTheme.colorScheme.primary)
+                                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable { onSelectLedMode(mode.id) }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .testTag("appearance_led_${mode.id.lowercase()}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (colors.size >= 2) Brush.linearGradient(colors)
+                                                    else Brush.linearGradient(listOf(Color.Gray, Color.LightGray))
+                                                )
+                                                .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                        )
+                                        Text(
+                                            text = mode.label(strings.isEnglish),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    if (!settings.ledMode.equals("OFF", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "LED Brightness" else "LED အလင်းပြင်းအား",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                text = "${(settings.ledIntensity * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        MagwaySlider(
+                            value = settings.ledIntensity,
+                            onValueChange = onLedIntensityChange,
+                            valueRange = 0.2f..1.0f,
+                            compact = true
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "LED Speed" else "LED ရွေ့လျားနှုန်း",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                text = "${"%.1f".format(settings.ledSpeed)}x",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        MagwaySlider(
+                            value = settings.ledSpeed,
+                            onValueChange = onLedSpeedChange,
+                            valueRange = 0.4f..2.0f,
+                            compact = true
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3D Embossed Keycap Text Studio Card
+        item {
+            Column(modifier = Modifier.widthIn(max = 600.dp)) {
+                ProductSurfaceCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isEnglish) "3D Embossed Letters" else "ဖောင်းကြွ 3D စာလုံးဒီဇိုင်း",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (strings.isEnglish) {
+                                    "Sculpted multi-layer relief so glyphs rise off every keycap."
+                                } else {
+                                    "စာလုံးများ ခလုတ်ပေါ်တွင် ပြားကပ်မနေဘဲ ဖောင်းကြွထွက်နေသည့် 3D ပုံစံ"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.embossedTextEnabled,
+                            onCheckedChange = onToggleEmbossedText,
+                            modifier = Modifier.testTag("embossed_text_switch")
+                        )
+                    }
+                    if (settings.embossedTextEnabled) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "3D Relief Depth" else "ဖောင်းကြွအနက်အတိမ်",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                text = "${(settings.embossedTextDepth * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        MagwaySlider(
+                            value = settings.embossedTextDepth,
+                            onValueChange = onEmbossedTextDepthChange,
+                            valueRange = 0.35f..1.4f,
+                            compact = true
                         )
                     }
                 }

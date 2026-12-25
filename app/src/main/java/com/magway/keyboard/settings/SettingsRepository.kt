@@ -126,8 +126,8 @@ data class KeyboardSettings(
     // Appearance & Size
     val keyboardHeightDp: Float = 258f,
     val keySizeScale: Float = 1.0f,
-    val fontSizeSp: Float = 19f,
-    val keyboardFontStyle: String = "PADAUK", // "PADAUK", "NOTO", "CUSTOM"
+    val fontSizeSp: Float = 21f,
+    val keyboardFontStyle: String = "NOTO", // "NOTO", "NOTO_SERIF", "PADAUK", "CUSTOM"
     val customFontPath: String? = null,
     val customFontName: String? = null,
     val keyCornerRadiusDp: Float = 12f,
@@ -177,6 +177,12 @@ data class KeyboardSettings(
     val keyShadowEnabled: Boolean = true,
     val keyboardOpacityOverride: Float? = null,
     val oneHandedMode: String = "OFF", // "OFF", "LEFT", "RIGHT"
+    // LED lighting & 3D embossed keycap legends
+    val ledMode: String = "AURORA_FLOW",
+    val ledIntensity: Float = 0.72f,
+    val ledSpeed: Float = 1.0f,
+    val embossedTextEnabled: Boolean = true,
+    val embossedTextDepth: Float = 0.85f,
     // Accessibility & Performance
     val highContrastMode: Boolean = false,
     val reducedMotion: Boolean = false,
@@ -254,6 +260,11 @@ class SettingsRepository(private val context: Context) {
         val KEY_SHADOW_ENABLED = booleanPreferencesKey("key_shadow_enabled")
         val KEYBOARD_OPACITY_OVERRIDE = floatPreferencesKey("keyboard_opacity_override")
         val ONE_HANDED_MODE = stringPreferencesKey("one_handed_mode")
+        val LED_MODE = stringPreferencesKey("led_mode")
+        val LED_INTENSITY = floatPreferencesKey("led_intensity")
+        val LED_SPEED = floatPreferencesKey("led_speed")
+        val EMBOSSED_TEXT_ENABLED = booleanPreferencesKey("embossed_text_enabled")
+        val EMBOSSED_TEXT_DEPTH = floatPreferencesKey("embossed_text_depth")
 
         val HIGH_CONTRAST_MODE = booleanPreferencesKey("high_contrast_mode")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
@@ -298,7 +309,9 @@ class SettingsRepository(private val context: Context) {
             keyboardHeightDp = prefs[Keys.KEYBOARD_HEIGHT_DP] ?: 258f,
             keySizeScale = prefs[Keys.KEY_SIZE_SCALE] ?: 1.0f,
             fontSizeSp = prefs[Keys.FONT_SIZE_SP] ?: 19f,
-            keyboardFontStyle = prefs[Keys.KEYBOARD_FONT_STYLE]?.takeIf { it == "PADAUK" || it == "NOTO" || it == "CUSTOM" } ?: "PADAUK",
+            keyboardFontStyle = prefs[Keys.KEYBOARD_FONT_STYLE]?.takeIf {
+                it == "NOTO" || it == "NOTO_SERIF" || it == "PADAUK" || it == "CUSTOM"
+            } ?: "NOTO",
             customFontPath = prefs[Keys.CUSTOM_FONT_PATH]?.takeIf { it.isNotBlank() },
             customFontName = prefs[Keys.CUSTOM_FONT_NAME]?.takeIf { it.isNotBlank() },
             keyCornerRadiusDp = prefs[Keys.KEY_CORNER_RADIUS_DP] ?: 12f,
@@ -340,6 +353,11 @@ class SettingsRepository(private val context: Context) {
             keyShadowEnabled = prefs[Keys.KEY_SHADOW_ENABLED] ?: true,
             keyboardOpacityOverride = prefs[Keys.KEYBOARD_OPACITY_OVERRIDE]?.takeIf { it in 0.35f..1.0f },
             oneHandedMode = prefs[Keys.ONE_HANDED_MODE]?.takeIf { it == "LEFT" || it == "RIGHT" } ?: "OFF",
+            ledMode = prefs[Keys.LED_MODE]?.takeIf { it.isNotBlank() } ?: "AURORA_FLOW",
+            ledIntensity = (prefs[Keys.LED_INTENSITY] ?: 0.72f).coerceIn(0.15f, 1.0f),
+            ledSpeed = (prefs[Keys.LED_SPEED] ?: 1.0f).coerceIn(0.4f, 2.0f),
+            embossedTextEnabled = prefs[Keys.EMBOSSED_TEXT_ENABLED] ?: true,
+            embossedTextDepth = (prefs[Keys.EMBOSSED_TEXT_DEPTH] ?: 0.85f).coerceIn(0.25f, 1.4f),
             highContrastMode = prefs[Keys.HIGH_CONTRAST_MODE] ?: false,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
             performanceMode = prefs[Keys.PERFORMANCE_MODE] ?: false
@@ -410,7 +428,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setKeyboardFontStyle(style: String) {
-        val valid = if (style == "NOTO" || style == "CUSTOM") style else "PADAUK"
+        val valid = if (style == "NOTO" || style == "NOTO_SERIF" || style == "PADAUK" || style == "CUSTOM") style else "NOTO"
         context.magwayDataStore.edit { it[Keys.KEYBOARD_FONT_STYLE] = valid }
     }
 
@@ -420,7 +438,7 @@ class SettingsRepository(private val context: Context) {
                 prefs.remove(Keys.CUSTOM_FONT_PATH)
                 prefs.remove(Keys.CUSTOM_FONT_NAME)
                 if (prefs[Keys.KEYBOARD_FONT_STYLE] == "CUSTOM") {
-                    prefs[Keys.KEYBOARD_FONT_STYLE] = "PADAUK"
+                    prefs[Keys.KEYBOARD_FONT_STYLE] = "NOTO"
                 }
             } else {
                 prefs[Keys.CUSTOM_FONT_PATH] = path
@@ -646,6 +664,26 @@ class SettingsRepository(private val context: Context) {
         context.magwayDataStore.edit { it[Keys.PERFORMANCE_MODE] = enabled }
     }
 
+    suspend fun setLedMode(modeId: String) {
+        context.magwayDataStore.edit { it[Keys.LED_MODE] = modeId }
+    }
+
+    suspend fun setLedIntensity(intensity: Float) {
+        context.magwayDataStore.edit { it[Keys.LED_INTENSITY] = intensity.coerceIn(0.15f, 1.0f) }
+    }
+
+    suspend fun setLedSpeed(speed: Float) {
+        context.magwayDataStore.edit { it[Keys.LED_SPEED] = speed.coerceIn(0.4f, 2.0f) }
+    }
+
+    suspend fun setEmbossedTextEnabled(enabled: Boolean) {
+        context.magwayDataStore.edit { it[Keys.EMBOSSED_TEXT_ENABLED] = enabled }
+    }
+
+    suspend fun setEmbossedTextDepth(depth: Float) {
+        context.magwayDataStore.edit { it[Keys.EMBOSSED_TEXT_DEPTH] = depth.coerceIn(0.25f, 1.4f) }
+    }
+
     suspend fun recordRecentEmoji(emoji: String) {
         context.magwayDataStore.edit { prefs ->
             val current = prefs[Keys.RECENT_EMOJIS]?.split("|")?.filter { it.isNotBlank() }.orEmpty()
@@ -676,6 +714,11 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.SECONDARY_LABEL_SIZE_SP] = 9.5f
             prefs[Keys.KEY_SHADOW_ENABLED] = true
             prefs[Keys.KEY_PRESS_ANIMATION_ENABLED] = true
+            prefs[Keys.EMBOSSED_TEXT_ENABLED] = true
+            prefs[Keys.EMBOSSED_TEXT_DEPTH] = 0.85f
+            prefs[Keys.LED_MODE] = "AURORA_FLOW"
+            prefs[Keys.LED_INTENSITY] = 0.72f
+            prefs[Keys.LED_SPEED] = 1.0f
             prefs.remove(Keys.KEYBOARD_OPACITY_OVERRIDE)
         }
     }
@@ -712,7 +755,16 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.KEYBOARD_HEIGHT_DP] = s.keyboardHeightDp.coerceIn(215f, 325f)
             prefs[Keys.KEY_SIZE_SCALE] = s.keySizeScale.coerceIn(0.85f, 1.15f)
             prefs[Keys.FONT_SIZE_SP] = s.fontSizeSp.coerceIn(15f, 24f)
-            prefs[Keys.KEYBOARD_FONT_STYLE] = if (s.keyboardFontStyle == "NOTO" || s.keyboardFontStyle == "CUSTOM") s.keyboardFontStyle else "PADAUK"
+            prefs[Keys.KEYBOARD_FONT_STYLE] = if (
+                s.keyboardFontStyle == "NOTO_SERIF" ||
+                s.keyboardFontStyle == "PADAUK" ||
+                s.keyboardFontStyle == "CUSTOM"
+            ) s.keyboardFontStyle else "NOTO"
+            prefs[Keys.LED_MODE] = s.ledMode
+            prefs[Keys.LED_INTENSITY] = s.ledIntensity.coerceIn(0.15f, 1.0f)
+            prefs[Keys.LED_SPEED] = s.ledSpeed.coerceIn(0.4f, 2.0f)
+            prefs[Keys.EMBOSSED_TEXT_ENABLED] = s.embossedTextEnabled
+            prefs[Keys.EMBOSSED_TEXT_DEPTH] = s.embossedTextDepth.coerceIn(0.25f, 1.4f)
             if (!s.customFontPath.isNullOrBlank()) {
                 prefs[Keys.CUSTOM_FONT_PATH] = s.customFontPath
                 prefs[Keys.CUSTOM_FONT_NAME] = s.customFontName.orEmpty()

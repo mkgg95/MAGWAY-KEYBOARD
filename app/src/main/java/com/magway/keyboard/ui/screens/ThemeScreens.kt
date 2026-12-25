@@ -87,11 +87,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.magway.keyboard.keyboard.KeyboardMode
 import com.magway.keyboard.theme.KeyPressAnimationStyle
 import com.magway.keyboard.theme.KeyShapeStyle
+import com.magway.keyboard.theme.KeyboardLedMode
 import com.magway.keyboard.theme.KeyboardTheme
 import com.magway.keyboard.theme.ThemeBackdropStyle
 import com.magway.keyboard.theme.ThemeCategory
@@ -113,10 +116,12 @@ import kotlin.math.roundToInt
 fun ThemeGalleryScreen(
     allThemes: List<KeyboardTheme>,
     activeThemeId: String,
+    activeLedModeId: String = "AURORA_FLOW",
     favoriteThemeIds: List<String>,
     recentThemeIds: List<String>,
     storageSummary: ThemeStorageSummary = ThemeStorageSummary(),
     onApplyTheme: (String) -> Unit,
+    onSelectLedMode: (String) -> Unit = {},
     onDownloadThemePack: (KeyboardTheme, (Result<Long>) -> Unit) -> Unit = { _, _ -> },
     onRemoveThemePack: (String) -> Unit = {},
     onClearThemeCache: ((Long) -> Unit) -> Unit = {},
@@ -352,6 +357,65 @@ fun ThemeGalleryScreen(
                                     fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                     color = if (isSel) MaterialTheme.colorScheme.onPrimary
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Sleek RGB LED quick-switcher row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (strings.isEnglish) "LED" else "LED မီး",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        KeyboardLedMode.entries.forEach { mode ->
+                            val isSel = activeLedModeId.equals(mode.id, ignoreCase = true)
+                            val colors = mode.previewColors.map { Color(it) }
+                            Row(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isSel) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    )
+                                    .border(
+                                        width = if (isSel) 1.4.dp else 0.7.dp,
+                                        color = if (isSel) (colors.firstOrNull() ?: MaterialTheme.colorScheme.primary)
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onSelectLedMode(mode.id) }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    .testTag("theme_led_${mode.id.lowercase()}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (colors.size >= 2) Brush.linearGradient(colors)
+                                            else Brush.linearGradient(listOf(Color.Gray, Color.LightGray))
+                                        )
+                                )
+                                Text(
+                                    text = mode.label(strings.isEnglish),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1
                                 )
                             }
@@ -642,53 +706,100 @@ fun ThemeGalleryScreen(
         }
     }
 
-    // Interactive Preview & Studio Dialog
+    // Interactive Preview & Studio Dialog (spacious width so keycaps keep crisp square proportions)
     previewTarget?.let { theme ->
         val isDownloaded = !theme.isPremiumPack || storageSummary.downloadedPackIds.contains(theme.id)
         val isSelected = theme.id == activeThemeId
         val isFav = favoriteThemeIds.contains(theme.id)
+        val dialogShape = RoundedCornerShape(28.dp)
 
-        AlertDialog(
+        Dialog(
             onDismissRequest = { previewTarget = null },
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = theme.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${theme.category.label(strings.isEnglish)} • ${theme.backdropStyle.label(strings.isEnglish)} • ${storageSummary.formattedSizeFor(theme)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = { onToggleFavoriteTheme(theme.id) }) {
-                        Icon(
-                            imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Favorite",
-                            tint = if (isFav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    InteractiveKeyboardPreview(theme = theme)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 540.dp)
+                    .padding(horizontal = 12.dp)
+                    .shadow(
+                        elevation = 22.dp,
+                        shape = dialogShape,
+                        ambientColor = Color.Black.copy(alpha = 0.24f),
+                        spotColor = Color(theme.accentColor).copy(alpha = 0.22f)
+                    )
+                    .clip(dialogShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        shape = dialogShape
+                    )
+                    .padding(horizontal = 14.dp, vertical = 16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Header: Color Swatch + Title/Subtitle + Favorite pill
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(theme.backgroundColor),
+                                            Color(theme.accentColor)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isEnglish) theme.name else theme.nameMy.ifBlank { theme.name },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${theme.name} • ${theme.category.label(strings.isEnglish)} • ${storageSummary.formattedSizeFor(theme)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { onToggleFavoriteTheme(theme.id) },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (isFav) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                        ) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favorite",
+                                tint = if (isFav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // Full-width realistic keyboard preview
+                    InteractiveKeyboardPreview(theme = theme)
+
+                    // Tactile quick tool strip (Studio / Copy / Export)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Secondary3DButton(
                             onClick = {
@@ -701,83 +812,142 @@ fun ThemeGalleryScreen(
                                     }
                                 )
                             },
-                            height = 40.dp
+                            height = 40.dp,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (theme.isBuiltIn) "Studio" else "Edit")
+                            Text(
+                                text = if (theme.isBuiltIn) "Studio" else "Edit",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
                         Secondary3DButton(
                             onClick = {
                                 onDuplicateTheme(theme)
                                 previewTarget = null
                             },
-                            height = 40.dp
+                            height = 40.dp,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy")
+                            Text(
+                                text = "Copy",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
                         Secondary3DButton(
                             onClick = {
                                 exportTarget = theme
                                 exportThemeLauncher.launch("${theme.name.lowercase().replace(' ', '_')}.json")
                             },
-                            height = 40.dp
+                            height = 40.dp,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Export")
+                            Text(
+                                text = "Export",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
-                        if (!theme.isBuiltIn) {
+                    }
+                    if (!theme.isBuiltIn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Secondary3DButton(
                                 onClick = {
                                     previewTarget = null
                                     renameTarget = theme
                                     renameText = theme.name
                                 },
-                                height = 40.dp
-                            ) { Text("Rename") }
+                                height = 40.dp,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Rename", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
                             Secondary3DButton(
                                 onClick = {
                                     previewTarget = null
                                     deleteTarget = theme
                                 },
-                                height = 40.dp
+                                height = 40.dp,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (!isDownloaded) {
-                            onDownloadThemePack(theme) { onApplyTheme(theme.id) }
-                        } else {
-                            onApplyTheme(theme.id)
+
+                    // Lively tactile bottom action bar (no bare text links or clipped mixed scripts)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Secondary3DButton(
+                            onClick = { previewTarget = null },
+                            height = 46.dp,
+                            modifier = Modifier.weight(0.85f)
+                        ) {
+                            Text(
+                                text = if (strings.isEnglish) "Close" else "ပိတ်မည်",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
-                        previewTarget = null
-                    },
-                    modifier = Modifier.testTag("preview_apply_theme_button")
-                ) {
-                    Text(
-                        when {
-                            isSelected -> if (strings.isEnglish) "Active Theme" else "အသုံးပြုနေသည်"
-                            !isDownloaded -> if (strings.isEnglish) "Download & Apply" else "Download ၍ Apply"
-                            else -> if (strings.isEnglish) "Apply to Keyboard" else "ကီးဘုတ်တွင် အသုံးပြုမည်"
+                        Primary3DButton(
+                            onClick = {
+                                if (!isDownloaded) {
+                                    onDownloadThemePack(theme) { onApplyTheme(theme.id) }
+                                } else {
+                                    onApplyTheme(theme.id)
+                                }
+                                previewTarget = null
+                            },
+                            height = 46.dp,
+                            accentColor = if (isSelected) StatusSuccess else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .weight(1.45f)
+                                .testTag("preview_apply_theme_button")
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    isSelected -> Icons.Rounded.CheckCircle
+                                    !isDownloaded -> Icons.Rounded.ArrowDownward
+                                    else -> Icons.Rounded.Check
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = when {
+                                    isSelected -> if (strings.isEnglish) "Active" else "သုံးနေသည်"
+                                    !isDownloaded -> if (strings.isEnglish) "Install & Apply" else "အသုံးပြုမည်"
+                                    else -> if (strings.isEnglish) "Apply Theme" else "အသုံးပြုမည်"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { previewTarget = null }) {
-                    Text(if (strings.isEnglish) "Close" else "ပိတ်မည်")
+                    }
                 }
             }
-        )
+        }
     }
 
     if (showStorageDialog) {

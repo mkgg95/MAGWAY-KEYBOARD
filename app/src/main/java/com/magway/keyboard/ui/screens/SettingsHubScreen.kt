@@ -137,9 +137,9 @@ fun SettingsHubScreen(
                         badgeColor = primaryBadge,
                         titleMy = "ကီးဘုတ် အသွင်အပြင်",
                         titleEn = "Keyboard Appearance",
-                        subtitleMy = "Theme, Background",
-                        subtitleEn = "Theme, Background",
-                        keywords = "appearance theme background color key shape height size font radius spacing",
+                        subtitleMy = "LED မီး, 3D စာလုံး, Font & Theme",
+                        subtitleEn = "LED, 3D Letters, Font & Theme",
+                        keywords = "appearance theme background color key shape height size font radius spacing led rgb neon aurora embossed 3d",
                         onClick = onOpenAppearance
                     ),
                     SettingsRowSpec(

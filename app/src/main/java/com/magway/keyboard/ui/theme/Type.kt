@@ -11,6 +11,29 @@ import androidx.compose.ui.unit.sp
 import com.magway.keyboard.R
 import java.io.File
 
+/**
+ * Sleek modern Myanmar sans-serif (default) for razor-sharp UI and keycap legibility.
+ */
+val NotoMyanmarFontFamily = FontFamily(
+    Font(R.font.noto_sans_myanmar, FontWeight.Normal),
+    Font(R.font.noto_sans_myanmar, FontWeight.Medium),
+    Font(R.font.noto_sans_myanmar, FontWeight.SemiBold),
+    Font(R.font.noto_sans_myanmar, FontWeight.Bold)
+)
+
+/**
+ * Refined calligraphic Myanmar serif for a luxurious, elevated editorial look.
+ */
+val NotoSerifMyanmarFontFamily = FontFamily(
+    Font(R.font.noto_serif_myanmar, FontWeight.Normal),
+    Font(R.font.noto_serif_myanmar, FontWeight.Medium),
+    Font(R.font.noto_serif_myanmar, FontWeight.SemiBold),
+    Font(R.font.noto_serif_myanmar, FontWeight.Bold)
+)
+
+/**
+ * Optional rounded Myanmar font (legacy Padauk style).
+ */
 val PadaukFontFamily = FontFamily(
     Font(R.font.padauk, FontWeight.Normal),
     Font(R.font.padauk, FontWeight.Medium),
@@ -18,11 +41,14 @@ val PadaukFontFamily = FontFamily(
     Font(R.font.padauk, FontWeight.Bold)
 )
 
-val NotoMyanmarFontFamily = FontFamily(
-    Font(R.font.noto_sans_myanmar, FontWeight.Normal),
-    Font(R.font.noto_sans_myanmar, FontWeight.Medium),
-    Font(R.font.noto_sans_myanmar, FontWeight.SemiBold),
-    Font(R.font.noto_sans_myanmar, FontWeight.Bold)
+/**
+ * Crisp geometric Latin display font for modern headings, numerals, and brand accents.
+ */
+val OutfitFontFamily = FontFamily(
+    Font(R.font.outfit, FontWeight.Normal),
+    Font(R.font.outfit, FontWeight.Medium),
+    Font(R.font.outfit, FontWeight.SemiBold),
+    Font(R.font.outfit, FontWeight.Bold)
 )
 
 val PlusJakartaFontFamily = FontFamily(
@@ -34,16 +60,17 @@ val PlusJakartaFontFamily = FontFamily(
 
 /**
  * Provides the active keyboard & UI Myanmar font family dynamically
- * (supports bundled Padauk, Noto Sans Myanmar, or user-imported .ttf/.otf files such as PaOhMyanmarPyum).
+ * (supports Noto Sans Myanmar, Noto Serif Myanmar, Padauk, or user-imported .ttf/.otf files).
  */
-val LocalKeyboardFontFamily = compositionLocalOf<FontFamily> { PadaukFontFamily }
+val LocalKeyboardFontFamily = compositionLocalOf<FontFamily> { NotoMyanmarFontFamily }
 
 fun resolveKeyboardFontFamily(
     fontStyle: String,
     customFontPath: String?
 ): FontFamily {
     return when (fontStyle) {
-        "NOTO" -> NotoMyanmarFontFamily
+        "NOTO_SERIF" -> NotoSerifMyanmarFontFamily
+        "PADAUK" -> PadaukFontFamily
         "CUSTOM" -> {
             if (!customFontPath.isNullOrBlank()) {
                 val file = File(customFontPath)
@@ -52,9 +79,9 @@ fun resolveKeyboardFontFamily(
                     if (tf != null) return FontFamily(tf)
                 }
             }
-            PadaukFontFamily
+            NotoMyanmarFontFamily
         }
-        else -> PadaukFontFamily
+        else -> NotoMyanmarFontFamily
     }
 }
 
@@ -63,19 +90,22 @@ fun buildAppTypography(fontFamily: FontFamily): Typography = Typography(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
-        lineHeight = 38.sp
+        lineHeight = 38.sp,
+        letterSpacing = (-0.3).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 32.sp
+        fontSize = 23.sp,
+        lineHeight = 33.sp,
+        letterSpacing = (-0.2).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
-        lineHeight = 28.sp
+        lineHeight = 29.sp,
+        letterSpacing = (-0.15).sp
     ),
     titleLarge = TextStyle(
         fontFamily = fontFamily,
@@ -86,8 +116,8 @@ fun buildAppTypography(fontFamily: FontFamily): Typography = Typography(
     titleMedium = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp
+        fontSize = 15.5.sp,
+        lineHeight = 23.sp
     ),
     titleSmall = TextStyle(
         fontFamily = fontFamily,
@@ -104,14 +134,14 @@ fun buildAppTypography(fontFamily: FontFamily): Typography = Typography(
     bodyMedium = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 22.sp
+        fontSize = 13.5.sp,
+        lineHeight = 21.sp
     ),
     bodySmall = TextStyle(
         fontFamily = fontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
-        lineHeight = 19.sp
+        fontSize = 12.sp,
+        lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
         fontFamily = fontFamily,
@@ -133,4 +163,4 @@ fun buildAppTypography(fontFamily: FontFamily): Typography = Typography(
     )
 )
 
-val AppTypography = buildAppTypography(PadaukFontFamily)
+val AppTypography = buildAppTypography(NotoMyanmarFontFamily)
