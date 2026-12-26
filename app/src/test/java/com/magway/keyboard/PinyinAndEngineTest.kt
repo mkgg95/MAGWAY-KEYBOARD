@@ -52,8 +52,11 @@ class PinyinAndEngineTest {
             shifted = false,
             numberRowEnabled = false
         )
-        assertEquals(5, mmUnshifted.size)
-        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), mmUnshifted.first().map { it.hintLabel })
+        assertEquals(4, mmUnshifted.size)
+        assertEquals(
+            listOf("ဆ", "တ", "န", "မ", "အ", "ပ", "က", "င", "သ", "စ", "ဟ"),
+            mmUnshifted.first().map { it.label }
+        )
 
         val withLatinNumRow = KeyboardLayout.rowsFor(
             mode = KeyboardMode.ENGLISH,
@@ -66,7 +69,8 @@ class PinyinAndEngineTest {
         val mmShifted = KeyboardLayout.rowsFor(
             mode = KeyboardMode.MYANMAR,
             shifted = true,
-            useMyanmarDigits = true
+            useMyanmarDigits = true,
+            numberRowEnabled = true
         )
         assertEquals(5, mmShifted.size)
         assertEquals(listOf("၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉", "၀"), mmShifted.first().map { it.label })

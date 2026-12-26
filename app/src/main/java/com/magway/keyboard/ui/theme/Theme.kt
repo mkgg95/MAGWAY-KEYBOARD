@@ -11,28 +11,32 @@ import androidx.compose.ui.text.font.FontFamily
 
 private val MagwayDarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFF031424),
     primaryContainer = DarkPrimaryContainer,
     onPrimaryContainer = DarkOnPrimaryContainer,
     secondary = DarkSecondary,
-    onSecondary = Color(0xFF04182E),
-    secondaryContainer = Color(0xFF3B0764),
+    onSecondary = Color.White,
+    secondaryContainer = DarkSecondaryContainer,
     onSecondaryContainer = Color(0xFFF3E8FF),
     tertiary = DarkAccentCyan,
-    onTertiary = Color(0xFF500724),
+    onTertiary = Color(0xFF041C2B),
     background = DarkBackground,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,
     onSurface = DarkTextPrimary,
     surfaceVariant = DarkSurfaceContainer,
     onSurfaceVariant = DarkTextSecondary,
-    surfaceContainerLow = DarkSurface,
+    surfaceContainerLowest = DarkBackgroundDeep,
+    surfaceContainerLow = DarkBackgroundMid,
     surfaceContainer = DarkSurfaceContainer,
-    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHigh = Color(0xFF1B2742),
+    surfaceContainerHighest = DarkSurfaceContainerHigh,
     outline = DarkOutline,
-    outlineVariant = DarkOutline.copy(alpha = 0.65f),
+    outlineVariant = DarkOutline.copy(alpha = 0.72f),
     error = StatusError,
-    onError = Color.White
+    onError = Color.White,
+    errorContainer = Color(0xFF4C1124),
+    onErrorContainer = Color(0xFFFECDD3)
 )
 
 private val MagwayLightColorScheme = lightColorScheme(
@@ -63,7 +67,7 @@ private val MagwayLightColorScheme = lightColorScheme(
 
 @Composable
 fun MagwayAppTheme(
-    darkTheme: Boolean = false,
+    darkTheme: Boolean = true,
     fontFamily: FontFamily = PadaukFontFamily,
     content: @Composable () -> Unit
 ) {

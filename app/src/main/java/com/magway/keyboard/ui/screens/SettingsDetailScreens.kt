@@ -101,6 +101,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -317,16 +318,28 @@ fun TypingSettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
-                        .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+                        .background(Color(0xFF070C18))
+                        .padding(bottom = 2.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF1A3A63), Color(0xFF122846))
+                            )
+                        )
+                        .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.42f), RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF2563EB), Color(0xFF0284C7))
+                                )
+                            )
+                            .border(0.9.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -344,7 +357,7 @@ fun TypingSettingsScreen(
                             "Smart Suggestions ဖြင့် စာရိုက်ရာတွင် ပိုမိုမြန်ဆန်တိကျစေပါသည်။"
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Color(0xFFE0F2FE),
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -449,6 +462,9 @@ fun TypingSettingsScreen(
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text("Reset Typing Settings?") },
             text = { Text("Restore typing and suggestion toggles to their default values.") },
             confirmButton = {
@@ -712,9 +728,26 @@ fun ToolbarSettingsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(spec.badgeColor),
+                                    .size(38.dp)
+                                    .shadow(6.dp, RoundedCornerShape(11.dp), ambientColor = spec.badgeColor.copy(alpha = 0.4f))
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                spec.badgeColor.copy(
+                                                    red = (spec.badgeColor.red + 0.12f).coerceAtMost(1f),
+                                                    green = (spec.badgeColor.green + 0.12f).coerceAtMost(1f),
+                                                    blue = (spec.badgeColor.blue + 0.12f).coerceAtMost(1f)
+                                                ),
+                                                spec.badgeColor.copy(
+                                                    red = (spec.badgeColor.red * 0.68f).coerceAtLeast(0f),
+                                                    green = (spec.badgeColor.green * 0.68f).coerceAtLeast(0f),
+                                                    blue = (spec.badgeColor.blue * 0.82f).coerceAtLeast(0f)
+                                                )
+                                            )
+                                        )
+                                    )
+                                    .border(0.9.dp, Color.White.copy(alpha = 0.36f), RoundedCornerShape(11.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -894,14 +927,29 @@ fun SuggestionsSettingsScreen(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
+                                    .background(Color(0xFF070C18))
+                                    .padding(bottom = 2.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) {
+                                            Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                                        } else {
+                                            Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                                        }
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                        else Color(0xFF475569).copy(alpha = 0.48f),
+                                        RoundedCornerShape(12.dp)
+                                    )
                                     .clickable { onSelectSuggestionLanguage(code) }
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (selected) Color.White else Color(0xFFE2ECF9),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
@@ -1145,13 +1193,20 @@ fun AppearanceSettingsScreen(
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 44.dp)
                                     .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF070C18))
+                                    .padding(bottom = 2.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceContainer
+                                        if (isSelected) {
+                                            Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                                        } else {
+                                            Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                                        }
                                     )
                                     .border(
                                         1.dp,
-                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        if (isSelected) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                        else Color(0xFF475569).copy(alpha = 0.48f),
                                         RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
@@ -1163,7 +1218,7 @@ fun AppearanceSettingsScreen(
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (isSelected) Color.White else Color(0xFFE2ECF9),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
@@ -1248,14 +1303,20 @@ fun AppearanceSettingsScreen(
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 46.dp)
                                             .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF070C18))
+                                            .padding(bottom = 2.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .background(
-                                                if (active) MaterialTheme.colorScheme.primaryContainer
-                                                else MaterialTheme.colorScheme.surfaceContainer
+                                                if (active) {
+                                                    Brush.verticalGradient(listOf(Color(0xFF1D406B), Color(0xFF142B4A)))
+                                                } else {
+                                                    Brush.verticalGradient(listOf(Color(0xFF21304E), Color(0xFF151F35)))
+                                                }
                                             )
                                             .border(
-                                                width = if (active) 1.6.dp else 0.8.dp,
+                                                width = if (active) 1.5.dp else 0.9.dp,
                                                 color = if (active) (colors.firstOrNull() ?: MaterialTheme.colorScheme.primary)
-                                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                                else Color(0xFF475569).copy(alpha = 0.50f),
                                                 shape = RoundedCornerShape(14.dp)
                                             )
                                             .clickable { onSelectLedMode(mode.id) }
@@ -1511,13 +1572,20 @@ fun AppearanceSettingsScreen(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 40.dp)
                                                 .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0xFF070C18))
+                                                .padding(bottom = 2.dp)
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .background(
-                                                    if (selected) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.surfaceContainer
+                                                    if (selected) {
+                                                        Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                                                    } else {
+                                                        Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                                                    }
                                                 )
                                                 .border(
                                                     1.dp,
-                                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                    if (selected) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                                    else Color(0xFF475569).copy(alpha = 0.48f),
                                                     RoundedCornerShape(12.dp)
                                                 )
                                                 .clickable {
@@ -1531,7 +1599,7 @@ fun AppearanceSettingsScreen(
                                                 text = shape.label,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                                color = if (selected) Color.White else Color(0xFFE2ECF9)
                                             )
                                         }
                                     }
@@ -1565,13 +1633,20 @@ fun AppearanceSettingsScreen(
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 40.dp)
                                                 .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0xFF070C18))
+                                                .padding(bottom = 2.dp)
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .background(
-                                                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                                                    else MaterialTheme.colorScheme.surfaceContainer
+                                                    if (selected) {
+                                                        Brush.verticalGradient(listOf(Color(0xFF1E4470), Color(0xFF132D4D)))
+                                                    } else {
+                                                        Brush.verticalGradient(listOf(Color(0xFF21304E), Color(0xFF151F35)))
+                                                    }
                                                 )
                                                 .border(
                                                     1.dp,
-                                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                    if (selected) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                                    else Color(0xFF475569).copy(alpha = 0.48f),
                                                     RoundedCornerShape(12.dp)
                                                 )
                                                 .clickable {
@@ -1585,7 +1660,7 @@ fun AppearanceSettingsScreen(
                                                 text = anim.label(strings.isEnglish),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                color = if (selected) Color(0xFFBAE6FD) else Color(0xFFE2ECF9)
                                             )
                                         }
                                     }
@@ -1791,6 +1866,9 @@ fun AppearanceSettingsScreen(
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text("Reset Appearance Settings?") },
             text = { Text("Height, Key Size, Font Size, Corner Radius, Transparency, Shadow and Spacing will return to defaults.") },
             confirmButton = {
@@ -2134,6 +2212,9 @@ fun ClipboardSettingsScreen(
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text("Clear all clipboard history?") },
             text = { Text("All saved and pinned snippets will be removed.") },
             confirmButton = {
@@ -2535,6 +2616,9 @@ fun PersonalDictionaryScreen(
                 showAddDialog = false
                 editingWord = null
             },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text(if (isEditing) "Edit Word" else "Add Word") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -200,6 +200,7 @@ fun EmbossedKeycapOverlay(
     ledPhaseProvider: (() -> Float)? = null,
     keyXNorm: Float = 0.5f,
     keyYNorm: Float = 0.5f,
+    isCrystalAcrylic: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val clamped = intensity.coerceIn(0f, 1f)
@@ -238,6 +239,55 @@ fun EmbossedKeycapOverlay(
         }
 
         if (clamped <= 0.02f) return@Canvas
+
+        if (isCrystalAcrylic) {
+            // Thick-cut 3D acrylic glass refraction bezel matching reference crystal keycaps
+            val rimInset = minOf(w, h) * 0.085f
+            val innerCr = CornerRadius(minOf(w, h) * 0.22f, minOf(w, h) * 0.22f)
+            // 1. Crisp outer inner-glass refractive wall (cool grey/pearl thickness)
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.92f),
+                    0.35f to Color.White.copy(alpha = 0.45f),
+                    0.78f to Color(0xFFA698A4).copy(alpha = 0.36f),
+                    1.0f to Color(0xFF8C7E8C).copy(alpha = 0.52f)
+                ),
+                topLeft = Offset(1.2f, 1.2f),
+                size = Size((w - 2.4f).coerceAtLeast(1f), (h - 2.4f).coerceAtLeast(1f)),
+                cornerRadius = CornerRadius(minOf(w, h) * 0.26f, minOf(w, h) * 0.26f),
+                style = Stroke(width = (minOf(w, h) * 0.095f).coerceIn(1.6f, 4.6f))
+            )
+            // 2. Bright glossy upper inner-lens highlight arc
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.85f),
+                    0.40f to Color.White.copy(alpha = 0.16f),
+                    1.0f to Color.Transparent
+                ),
+                topLeft = Offset(rimInset, rimInset),
+                size = Size((w - rimInset * 2f).coerceAtLeast(1f), (h - rimInset * 2f).coerceAtLeast(1f)),
+                cornerRadius = innerCr
+            )
+            // 3. Diagonal crystal specular glint along top-left bevel
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.95f), Color.Transparent)
+                ),
+                start = Offset(w * 0.16f, rimInset * 0.92f),
+                end = Offset(w * 0.84f, rimInset * 0.92f),
+                strokeWidth = (h * 0.065f).coerceIn(1.2f, 3.0f)
+            )
+            // 4. Crisp inner bevel shadow line along bottom floor
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color(0xFF8C7E8A).copy(alpha = 0.42f), Color.Transparent)
+                ),
+                start = Offset(w * 0.18f, h - rimInset * 0.85f),
+                end = Offset(w * 0.82f, h - rimInset * 0.85f),
+                strokeWidth = (h * 0.05f).coerceIn(1.0f, 2.2f)
+            )
+            return@Canvas
+        }
 
         // 1. Pillowy radial upper dome glow (gives the soft 3D cushion curve)
         val domeAlpha = (if (isLightKey) 0.62f else 0.24f) * (0.45f + clamped * 0.55f)
@@ -561,9 +611,9 @@ fun KeyboardBackdropSurface(
             theme.backdropStyle == ThemeBackdropStyle.NEON_RGB ||
             theme.backdropStyle == ThemeBackdropStyle.HOLOGRAPHIC)
 
-    val phase: Float = if (needsContinuousWave) {
+    val phaseState = if (needsContinuousWave) {
         val transition = rememberInfiniteTransition(label = "rgb_backdrop_phase")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -572,9 +622,11 @@ fun KeyboardBackdropSurface(
             ),
             label = "rgb_phase"
         )
-        animated
     } else {
-        0.2f
+        null
+    }
+    val phaseProvider: () -> Float = remember(phaseState) {
+        { phaseState?.value ?: 0.2f }
     }
 
     val context = LocalContext.current
@@ -681,11 +733,20 @@ fun KeyboardBackdropSurface(
                             bgSecondary = bgSecondary,
                             accent = accent,
                             keyBorder = Color(theme.keyBorderColor),
-                            phase = phase
+                            phase = phaseProvider()
                         )
                     }
                 }
             }
+        }
+
+        // Optional delicate color wash so bundled blush textures match exact pastel target hues
+        theme.backgroundTintColor?.let { tintLong ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(tintLong))
+            )
         }
 
         // Background-layer sticker decorations

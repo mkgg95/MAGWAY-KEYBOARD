@@ -159,12 +159,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT,
+            statusBarStyle = SystemBarStyle.dark(
                 android.graphics.Color.TRANSPARENT
             ),
-            navigationBarStyle = SystemBarStyle.light(
-                android.graphics.Color.TRANSPARENT,
+            navigationBarStyle = SystemBarStyle.dark(
                 android.graphics.Color.TRANSPARENT
             )
         )
@@ -292,11 +290,23 @@ fun MagwayAppRoot(
             pendingPostOnboardingRoute = null
         }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF0E1529),
+                            Color(0xFF0B1020),
+                            Color(0xFF080C18)
+                        )
+                    )
+                )
+        ) {
             val useRail = maxWidth >= 680.dp
 
             Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 ),
@@ -327,22 +337,56 @@ fun MagwayAppRoot(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF8FAFF)
                                 )
                             },
                             navigationIcon = {
-                                IconButton(
-                                    onClick = { navController.popBackStack() },
-                                    modifier = Modifier.testTag("back_button")
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 8.dp, end = 4.dp)
+                                        .size(48.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Back"
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .shadow(
+                                                elevation = 8.dp,
+                                                shape = RoundedCornerShape(14.dp),
+                                                ambientColor = Color(0xFF38BDF8).copy(alpha = 0.25f)
+                                            )
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF070C18))
+                                            .padding(bottom = 2.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color(0xFF283A5E), Color(0xFF162138))
+                                                )
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                color = Color(0xFF7DD3FC).copy(alpha = 0.42f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable { navController.popBackStack() }
+                                            .testTag("back_button"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = Color(0xFFF0F9FF),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background
+                                containerColor = Color(0xC00D1528),
+                                titleContentColor = Color(0xFFF8FAFF),
+                                navigationIconContentColor = Color(0xFFF0F9FF)
                             )
                         )
                     }
@@ -365,7 +409,8 @@ fun MagwayAppRoot(
                 ) {
                     if (useRail && isTopLevelRoute) {
                         NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = Color(0xE60F172A),
+                            contentColor = Color(0xFFF8FAFF)
                         ) {
                             tabs.forEach { tab ->
                                 val selected = currentRoute == tab.route
@@ -693,6 +738,9 @@ fun MagwayAppRoot(
         if (showMicRequestDialog) {
             AlertDialog(
                 onDismissRequest = { showMicRequestDialog = false },
+                containerColor = Color(0xFF162038),
+                titleContentColor = Color(0xFFF8FAFF),
+                textContentColor = Color(0xFFD5E2F5),
                 title = {
                     Text(
                         if (strings.isEnglish) "Enable Microphone for Voice Typing"
@@ -731,7 +779,7 @@ private fun FloatingBottomNavBar(
     reducedMotion: Boolean,
     onSelectTab: (String) -> Unit
 ) {
-    val barShape = RoundedCornerShape(28.dp)
+    val barShape = RoundedCornerShape(30.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -744,41 +792,47 @@ private fun FloatingBottomNavBar(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 14.dp,
+                    elevation = 18.dp,
                     shape = barShape,
-                    ambientColor = Color(0xFF6366F1).copy(alpha = 0.14f),
-                    spotColor = Color(0xFF334155).copy(alpha = 0.16f)
+                    ambientColor = Color(0xFF38BDF8).copy(alpha = 0.26f),
+                    spotColor = Color.Black.copy(alpha = 0.65f)
                 )
-                .clip(barShape)
-                .background(Color(0xFFDCE1EE).copy(alpha = 0.90f))
-                .padding(bottom = 3.dp)
                 .clip(barShape)
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFFFFFFFF),
-                            Color(0xFFFBFCFF)
+                            Color(0xF022304C),
+                            Color(0xF2151E33)
                         )
                     )
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.95f), barShape)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF67E8F9).copy(alpha = 0.42f),
+                            Color(0xFF3B82F6).copy(alpha = 0.16f)
+                        )
+                    ),
+                    shape = barShape
+                )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val pillColor by animateColorAsState(
-                        targetValue = if (selected) Color(0xFFEEF2FF) else Color.Transparent,
+                        targetValue = if (selected) Color(0xFF234066) else Color.Transparent,
                         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
                         label = "nav_pill_${tab.route}"
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (selected) Color(0xFF6366F1) else Color(0xFF475569),
+                        targetValue = if (selected) Color(0xFF67E8F9) else Color(0xFF94A3B8),
                         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
                         label = "nav_tint_${tab.route}"
                     )
@@ -793,17 +847,37 @@ private fun FloatingBottomNavBar(
                             .weight(1f)
                             .defaultMinSize(minHeight = 56.dp)
                             .then(
-                                if (selected) Modifier.shadow(2.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF6366F1).copy(alpha = 0.18f))
-                                else Modifier
+                                if (selected) Modifier.shadow(
+                                    elevation = 8.dp,
+                                    shape = RoundedCornerShape(22.dp),
+                                    ambientColor = Color(0xFF38BDF8).copy(alpha = 0.42f),
+                                    spotColor = Color(0xFF6366F1).copy(alpha = 0.35f)
+                                ) else Modifier
                             )
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(pillColor)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                if (selected) {
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color(0xFF2C507E).copy(alpha = 0.92f),
+                                            pillColor.copy(alpha = 0.88f)
+                                        )
+                                    )
+                                } else {
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                                }
+                            )
                             .then(
                                 if (selected) {
                                     Modifier.border(
                                         width = 1.dp,
-                                        color = Color(0xFF6366F1).copy(alpha = 0.24f),
-                                        shape = RoundedCornerShape(20.dp)
+                                        brush = Brush.verticalGradient(
+                                            listOf(
+                                                Color(0xFF7DD3FC).copy(alpha = 0.72f),
+                                                Color(0xFF38BDF8).copy(alpha = 0.25f)
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(22.dp)
                                     )
                                 } else {
                                     Modifier

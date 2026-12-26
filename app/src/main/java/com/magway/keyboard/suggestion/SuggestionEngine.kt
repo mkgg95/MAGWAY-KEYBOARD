@@ -35,6 +35,8 @@ class SuggestionEngine(
         "very", "video", "visit", "use", "update", "understand", "up", "us", "to", "in", "is", "it", "if", "me", "my", "we", "he", "she", "so", "be", "by", "at", "as"
     ).distinct()
 
+    private val englishPrefixBuckets: Map<Char, List<String>> = commonEnglishWords.groupBy { it[0] }
+
     private val myanmarNextWords: Map<String, List<String>> = mapOf(
         "မင်္ဂလာပါ" to listOf("နေကောင်းလား", "ခင်ဗျာ", "ရှင့်", "အားလုံးပဲ"),
         "နေကောင်းလား" to listOf("ဗျ", "ရှင့်", "မိတ်ဆွေ", "အဆင်ပြေလား"),
@@ -148,11 +150,12 @@ class SuggestionEngine(
             }
         }
 
-        // 3. Built-in lightweight English prefix suggestions
+        // 3. Built-in lightweight English prefix suggestions (first-char bucketed)
         if ((includeEnglish || isLatin) && isLatin && results.size < limit) {
             val lower = token.lowercase()
             val capitalizeFirst = token[0].isUpperCase()
-            for (w in commonEnglishWords) {
+            val bucket = englishPrefixBuckets[lower[0]].orEmpty()
+            for (w in bucket) {
                 if (w.startsWith(lower) && w != lower) {
                     val formatted = if (capitalizeFirst) w.replaceFirstChar { it.uppercase() } else w
                     results.add(formatted)
@@ -213,22 +216,20 @@ class SuggestionEngine(
         pathKeys: List<String>,
         isMyanmarScript: Boolean,
         isSensitiveField: Boolean,
-        limit: Int = 4
+        limit: Int = 4,
+        isCancelled: () -> Boolean = { false }
     ): List<String> {
-        if (isSensitiveField || pathKeys.size < 2) return emptyList()
+        if (isSensitiveField || pathKeys.size < 2 || isCancelled()) return emptyList()
         val collapsed = mutableListOf<String>()
         for (raw in pathKeys) {
             val k = raw.lowercase()
             if (k.isBlank()) continue
             if (collapsed.lastOrNull() != k) collapsed.add(k)
         }
-        if (collapsed.size < 2) return emptyList()
+        if (collapsed.size < 2 || isCancelled()) return emptyList()
 
         val firstKey = collapsed.first()
-        val lastKey = collapsed.last()
-        val firstChar = firstKey[0]
-        val lastChar = lastKey.last()
-        val pathString = collapsed.joinToString("")
+        val firstChar = foldGlideChar(firstKey[0], isMyanmarScript)
 
         val pool = LinkedHashSet<String>()
         for (entry in personalWordsCache) {
@@ -238,14 +239,16 @@ class SuggestionEngine(
             pool.addAll(myanmarDictionary.allWords())
             pool.addAll(myanmarNextWords.keys)
         } else {
-            pool.addAll(commonEnglishWords)
+            val bucket = englishPrefixBuckets[firstChar]
+            if (bucket != null) pool.addAll(bucket) else pool.addAll(commonEnglishWords)
         }
 
         return matchFromPool(
             collapsed = collapsed,
             pool = pool,
             isMyanmarScript = isMyanmarScript,
-            limit = limit
+            limit = limit,
+            isCancelled = isCancelled
         )
     }
 
@@ -254,15 +257,18 @@ class SuggestionEngine(
             collapsed: List<String>,
             pool: Collection<String>,
             isMyanmarScript: Boolean,
-            limit: Int = 4
+            limit: Int = 4,
+            isCancelled: () -> Boolean = { false }
         ): List<String> {
             if (collapsed.size < 2) return emptyList()
             val firstChar = foldGlideChar(collapsed.first()[0], isMyanmarScript)
             val lastChar = foldGlideChar(collapsed.last().last(), isMyanmarScript)
             val pathString = collapsed.joinToString("").map { foldGlideChar(it, isMyanmarScript) }.joinToString("")
+            val collapsedPath = collapseConsecutiveChars(pathString)
 
             val scored = mutableListOf<Pair<String, Double>>()
             for (candidate in pool) {
+                if (isCancelled()) return emptyList()
                 val word = candidate.lowercase()
                 if (word.length < 2) continue
                 val foldedWord = word.map { foldGlideChar(it, isMyanmarScript) }.joinToString("")
@@ -279,11 +285,12 @@ class SuggestionEngine(
 
                 val lengthPenalty = kotlin.math.abs(pathString.length - compressedWord.length).toDouble() * 0.08
                 val exactEndBonus = if (foldedWord.last() == lastChar) 0.28 else 0.0
-                val exactMatchBonus = if (compressedWord == collapseConsecutiveChars(pathString)) 0.35 else 0.0
+                val exactMatchBonus = if (compressedWord == collapsedPath) 0.35 else 0.0
                 val score = wordCoverage * 1.6 + exactEndBonus + exactMatchBonus - lengthPenalty
                 scored.add(candidate to score)
             }
 
+            if (isCancelled()) return emptyList()
             if (scored.isEmpty() && !isMyanmarScript) {
                 return listOf(collapsed.joinToString(""))
             }
@@ -318,6 +325,7 @@ class SuggestionEngine(
             var curr = IntArray(n + 1)
             for (i in 1..m) {
                 val tc = target[i - 1]
+                curr[0] = 0
                 for (j in 1..n) {
                     curr[j] = if (tc == source[j - 1]) {
                         prev[j - 1] + 1

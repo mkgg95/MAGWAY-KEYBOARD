@@ -164,7 +164,8 @@ enum class BuiltInSticker(val key: String, val labelEn: String, val labelMy: Str
     CRESCENT_MOON("crescent_moon", "Moon", "လခြမ်း"),
     LACE_TRIM("lace_trim", "Lace Ribbon", "ဇာအနားသတ်"),
     CUTE_PAW("cute_paw", "Cute Paw", "ခြေရာလေး"),
-    GOTHIC_DIAMOND("gothic_diamond", "Charm Gem", "စိန်အလှဆင်");
+    GOTHIC_DIAMOND("gothic_diamond", "Charm Gem", "စိန်အလှဆင်"),
+    MINI_CUPCAKE("mini_cupcake", "Cupcake", "ကိတ်မုန့်လေး");
 
     fun label(isEnglish: Boolean): String = if (isEnglish) labelEn else labelMy
 

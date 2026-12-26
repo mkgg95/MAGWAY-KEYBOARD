@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -139,16 +140,21 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import android.content.res.Configuration
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -166,6 +172,7 @@ import com.magway.keyboard.engine.VoiceCapabilityInfo
 import com.magway.keyboard.engine.VoiceState
 import com.magway.keyboard.engine.VoiceTypingManager
 import com.magway.keyboard.settings.KeyboardSettings
+import com.magway.keyboard.theme.CornerRibbonBowBadge
 import com.magway.keyboard.theme.DecorationLayer
 import com.magway.keyboard.theme.EmbossedKeyIcon
 import com.magway.keyboard.theme.EmbossedKeycapOverlay
@@ -254,8 +261,10 @@ fun MagwayKeyboardView(
     onCommitGlide: (List<String>) -> Unit = {},
     onAdjustHeight: (Float) -> Unit = {},
     onSelectLedMode: (String) -> Unit = {},
+    onCollapseKeyboard: () -> Unit = {},
     modifier: Modifier = Modifier,
-    applySystemNavPadding: Boolean = true
+    applySystemNavPadding: Boolean = true,
+    sessionResetToken: Int = 0
 ) {
     val activeFontFamily = remember(settings.keyboardFontStyle, settings.customFontPath) {
         resolveKeyboardFontFamily(settings.keyboardFontStyle, settings.customFontPath)
@@ -344,7 +353,8 @@ fun MagwayKeyboardView(
                     onSuggestionClick = onSuggestionClick,
                     onTogglePanel = onTogglePanel,
                     onOpenThemes = onOpenThemes,
-                    onOpenSettings = onOpenSettings
+                    onOpenSettings = onOpenSettings,
+                    onCollapseKeyboard = onCollapseKeyboard
                 )
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -441,20 +451,29 @@ fun MagwayKeyboardView(
                             if (pressedKeyId != null && pressedKeyId !in validKeyIds) pressedKeyId = null
                             if (activeAltKeyId != null && activeAltKeyId !in validKeyIds) activeAltKeyId = null
                         }
+                        LaunchedEffect(sessionResetToken) {
+                            pressedKeyId = null
+                            hoveredGlideKeyId = null
+                            activeAltKeyId = null
+                            isGlideVisualActive = false
+                            glideTrailPoints.clear()
+                        }
 
-                        val trailFadeAlpha by animateFloatAsState(
+                        val trailFadeAlphaState = animateFloatAsState(
                             targetValue = if (isGlideVisualActive) 1f else 0f,
                             animationSpec = tween(durationMillis = if (isGlideVisualActive) 45 else 210),
                             label = "glide_trail_alpha"
                         )
-                        LaunchedEffect(isGlideVisualActive, trailFadeAlpha) {
-                            if (!isGlideVisualActive && trailFadeAlpha <= 0.02f && glideTrailPoints.isNotEmpty()) {
-                                glideTrailPoints.clear()
+                        LaunchedEffect(isGlideVisualActive) {
+                            if (!isGlideVisualActive && glideTrailPoints.isNotEmpty()) {
+                                delay(240L)
+                                if (!isGlideVisualActive) glideTrailPoints.clear()
                             }
                         }
 
                         val density = LocalDensity.current
                         val haptic = LocalHapticFeedback.current
+                        val hostView = LocalView.current
                         val gestureScope = rememberCoroutineScope()
                         val currentOnKeyPressed by rememberUpdatedState(onKeyPressed)
                         val currentOnBackspaceRepeat by rememberUpdatedState(onBackspaceRepeat)
@@ -468,7 +487,7 @@ fun MagwayKeyboardView(
                         val currentSettings by rememberUpdatedState(settings)
                         val currentMode by rememberUpdatedState(uiState.mode)
 
-                        val spaceStepPx = with(density) { 10.dp.toPx() }.coerceAtLeast(22f)
+                        val spaceStepPx = with(density) { 16.dp.toPx() }.coerceAtLeast(30f)
                         val backspaceSwipePx = with(density) { 24.dp.toPx() }.coerceAtLeast(48f)
                         val glideStartPx = with(density) { 18.dp.toPx() }.coerceAtLeast(26f)
                         val hitPaddingPx = with(density) { 4.dp.toPx() }
@@ -554,7 +573,7 @@ fun MagwayKeyboardView(
                                         containerSizePx = sz
                                     }
                                 }
-                                .pointerInput(Unit) {
+                                .pointerInput(sessionResetToken) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown(requireUnconsumed = false)
                                         val startPos = down.position
@@ -572,6 +591,11 @@ fun MagwayKeyboardView(
                                         hoveredGlideKeyId = null
                                         activeAltKeyId = null
                                         highlightedAltIndex = 0
+                                        if (activeSettings.vibrationEnabled) {
+                                            hostView.performHapticFeedback(
+                                                HapticFeedbackConstants.KEYBOARD_TAP
+                                            )
+                                        }
 
                                         var longPressed = false
                                         var cursorMoved = false
@@ -579,9 +603,14 @@ fun MagwayKeyboardView(
                                         var backspaceRepeatCount = 0
                                         var isGliding = false
                                         var cancelled = false
+                                        var primaryReleased = false
+                                        var primaryCommittedViaRollover = false
                                         var lastStepX = startPos.x
                                         var totalSpaceMoved = 0f
                                         val glidePath = mutableListOf<String>()
+                                        // Fast multi-touch rollover queue (max ~4 concurrent thumbs)
+                                        val rolloverIds = ArrayList<PointerId>(4)
+                                        val rolloverEntries = ArrayList<RegisteredKeyBounds>(4)
 
                                         val holdJob = gestureScope.launch {
                                             when (startKey.type) {
@@ -591,22 +620,17 @@ fun MagwayKeyboardView(
                                                         longPressed = true
                                                         pressedKeyId = null
                                                         if (activeSettings.vibrationEnabled) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            hostView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                                         }
                                                         currentOnSpaceLongPress()
                                                     }
                                                 }
                                                 KeyType.BACKSPACE -> {
-                                                    delay(activeSettings.longPressDurationMs.toLong())
+                                                    delay(380L)
                                                     while (!deletedWord) {
                                                         currentOnBackspaceRepeat()
                                                         backspaceRepeatCount++
-                                                        val nextDelay = when {
-                                                            backspaceRepeatCount > 16 -> 32L
-                                                            backspaceRepeatCount > 8 -> 48L
-                                                            else -> 72L
-                                                        }
-                                                        delay(nextDelay)
+                                                        delay(55L)
                                                     }
                                                 }
                                                 else -> {
@@ -642,8 +666,79 @@ fun MagwayKeyboardView(
                                         try {
                                             while (true) {
                                                 val event = awaitPointerEvent()
-                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!change.pressed) break
+
+                                                // Handle secondary/rollover fingers (two-thumb fast typing)
+                                                for (evChange in event.changes) {
+                                                    if (evChange.id == down.id) continue
+                                                    val existingIdx = rolloverIds.indexOf(evChange.id)
+                                                    if (evChange.pressed && !evChange.previousPressed && existingIdx < 0) {
+                                                        val secEntry = findKeyAt(evChange.position) ?: continue
+                                                        val secKey = secEntry.key
+                                                        // Rollover only applies to character/shift/space/backspace quick taps
+                                                        if (!isGliding && activeAltKeyId == null && !cursorMoved && !deletedWord) {
+                                                            // Flush primary key immediately if it's a quick character tap
+                                                            if (!primaryReleased && !primaryCommittedViaRollover &&
+                                                                !longPressed && !cancelled &&
+                                                                startKey.type == KeyType.CHARACTER
+                                                            ) {
+                                                                holdJob.cancel()
+                                                                primaryCommittedViaRollover = true
+                                                                currentOnKeyPressed(startKey, null)
+                                                            }
+                                                            // Flush any prior held rollover character key before tracking the newest one
+                                                            for (ri in rolloverEntries.size - 1 downTo 0) {
+                                                                val prev = rolloverEntries[ri]
+                                                                if (prev.key.type == KeyType.CHARACTER) {
+                                                                    currentOnKeyPressed(prev.key, null)
+                                                                    rolloverIds.removeAt(ri)
+                                                                    rolloverEntries.removeAt(ri)
+                                                                }
+                                                            }
+                                                            if (secKey.type == KeyType.CHARACTER || secKey.type == KeyType.SPACE || secKey.type == KeyType.BACKSPACE) {
+                                                                rolloverIds.add(evChange.id)
+                                                                rolloverEntries.add(secEntry)
+                                                                pressedKeyId = secEntry.id
+                                                                evChange.consume()
+                                                            }
+                                                        }
+                                                    } else if (!evChange.pressed && existingIdx >= 0) {
+                                                        val releasedEntry = rolloverEntries.removeAt(existingIdx)
+                                                        rolloverIds.removeAt(existingIdx)
+                                                        if (pressedKeyId == releasedEntry.id) {
+                                                            pressedKeyId = null
+                                                        }
+                                                        currentOnKeyPressed(releasedEntry.key, null)
+                                                        evChange.consume()
+                                                    }
+                                                }
+
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                if (change == null || !change.pressed) {
+                                                    if (!primaryReleased) {
+                                                        primaryReleased = true
+                                                        holdJob.cancel()
+                                                        // If primary hasn't been emitted yet and rollover fingers are still down,
+                                                        // commit the primary tap immediately so visual order stays exact.
+                                                        if (rolloverIds.isNotEmpty()) {
+                                                            if (!primaryCommittedViaRollover && !longPressed && !cancelled &&
+                                                                !isGliding && !cursorMoved && !deletedWord &&
+                                                                activeAltKeyId == null &&
+                                                                (startKey.type != KeyType.BACKSPACE || backspaceRepeatCount == 0)
+                                                            ) {
+                                                                primaryCommittedViaRollover = true
+                                                                currentOnKeyPressed(startKey, null)
+                                                            }
+                                                        }
+                                                    }
+                                                    // Keep listening until all rollover pointers lift
+                                                    if (rolloverIds.isEmpty()) break
+                                                    continue
+                                                }
+                                                if (primaryReleased || primaryCommittedViaRollover) {
+                                                    // Primary already handled via rollover; only wait for rollover pointers above
+                                                    if (rolloverIds.isEmpty()) break
+                                                    continue
+                                                }
                                                 val pos = change.position
 
                                                 when {
@@ -772,6 +867,7 @@ fun MagwayKeyboardView(
                                         activeAltKeyId = null
 
                                         when {
+                                            primaryCommittedViaRollover -> Unit
                                             pickedAlt != null -> currentOnKeyPressed(startKey, pickedAlt)
                                             isGliding -> {
                                                 if (glidePath.size >= 2) {
@@ -902,7 +998,11 @@ fun MagwayKeyboardView(
                                     isCompactNumRow -> numberRowHeight
                                     else -> letterRowHeight
                                 }
-                                val rowHorizontalGap = if (isNumberPad && rowIndex == 3) 2.dp else theme.keySpacingDp.dp
+                                val rowHorizontalGap = when {
+                                    isNumberPad && rowIndex == 3 -> 2.dp
+                                    row.size >= 11 -> (theme.keySpacingDp * 0.72f).coerceIn(2.4f, 3.6f).dp
+                                    else -> theme.keySpacingDp.dp
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -921,9 +1021,13 @@ fun MagwayKeyboardView(
                                         KeyboardKeyButton(
                                             key = key,
                                             theme = theme,
-                                            uiState = uiState,
+                                            mode = uiState.mode,
+                                            shifted = uiState.shifted,
+                                            capsLock = uiState.capsLock,
+                                            enterLabel = uiState.enterLabel,
                                             settings = settings,
                                             isCompactRow = isCompactRow || isCompactNumRow,
+                                            isTopRow = rowIndex == 0,
                                             isPressed = pressedKeyId == keyId || hoveredGlideKeyId == keyId,
                                             isGlideHighlight = hoveredGlideKeyId == keyId,
                                             showAlternatesPopup = activeAltKeyId == keyId,
@@ -943,7 +1047,18 @@ fun MagwayKeyboardView(
                                                 .weight(key.weight)
                                                 .fillMaxHeight()
                                                 .onGloballyPositioned { coords ->
-                                                    keyBoundsMap[keyId] = RegisteredKeyBounds(keyId, key, rowIndex, coords.boundsInRoot())
+                                                    val newRect = coords.boundsInRoot()
+                                                    val prev = keyBoundsMap[keyId]
+                                                    if (prev == null ||
+                                                        prev.key != key ||
+                                                        prev.rowIndex != rowIndex ||
+                                                        abs(prev.rootBounds.left - newRect.left) > 1f ||
+                                                        abs(prev.rootBounds.top - newRect.top) > 1f ||
+                                                        abs(prev.rootBounds.right - newRect.right) > 1f ||
+                                                        abs(prev.rootBounds.bottom - newRect.bottom) > 1f
+                                                    ) {
+                                                        keyBoundsMap[keyId] = RegisteredKeyBounds(keyId, key, rowIndex, newRect)
+                                                    }
                                                 }
                                         )
                                     }
@@ -984,11 +1099,12 @@ fun MagwayKeyboardView(
                                     modifier = Modifier.matchParentSize()
                                 )
                             }
-                            // Glowing tapered Gboard-style glide typing ribbon trail (zero per-frame list copy)
-                            if (!settings.performanceMode && !settings.reducedMotion && trailFadeAlpha > 0.01f && glideTrailPoints.size >= 2) {
+                            // Glowing tapered Gboard-style glide typing ribbon trail (draw-phase alpha read)
+                            if (!settings.performanceMode && !settings.reducedMotion) {
                                 Canvas(modifier = Modifier.matchParentSize()) {
+                                    val trailFadeAlpha = trailFadeAlphaState.value
                                     val count = glideTrailPoints.size
-                                    if (count < 2) return@Canvas
+                                    if (trailFadeAlpha <= 0.01f || count < 2) return@Canvas
                                     for (i in 1 until count) {
                                         val progress = i.toFloat() / (count - 1).coerceAtLeast(1)
                                         val p0 = glideTrailPoints[i - 1]
@@ -1191,21 +1307,22 @@ private fun KeyboardTopBar(
     onSuggestionClick: (String) -> Unit,
     onTogglePanel: (ActivePanel) -> Unit,
     onOpenThemes: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onCollapseKeyboard: () -> Unit = {}
 ) {
     val barSolid = Color(theme.toolbarColor)
-    val barBg = barSolid.copy(alpha = 0.72f)
+    val barBg = if (theme.isGlassEnabled) barSolid.copy(alpha = 0.72f) else barSolid.copy(alpha = 0.94f)
     val toolbarIsLight = barSolid.luminance() > 0.44f
     val textColor = com.magway.keyboard.theme.resolveReadableToolbarTextColor(barSolid, Color(theme.keyTextColor))
     val accentColor = Color(theme.accentColor)
-    val pillBg = if (toolbarIsLight) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.14f)
+    val pillBg = if (toolbarIsLight) Color.White else Color.White.copy(alpha = 0.14f)
     val activeItems = toolbarItems.ifEmpty { KeyboardSettings.DEFAULT_TOOLBAR_ITEMS }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(barBg)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1254,15 +1371,17 @@ private fun KeyboardTopBar(
                 active = false,
                 textColor = textColor,
                 accentColor = accentColor,
+                isMinimalFlat = !theme.isGlassEnabled && toolbarIsLight && theme.keyDepth3dDp <= 2f,
                 onClick = { onTogglePanel(ActivePanel.VOICE) }
             )
             ToolbarIconChip(
-                icon = Icons.Rounded.SentimentSatisfied,
-                contentDescription = "Emoji",
+                icon = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = "Collapse Keyboard",
                 active = false,
                 textColor = textColor,
                 accentColor = accentColor,
-                onClick = { onTogglePanel(ActivePanel.EMOJI) }
+                isMinimalFlat = !theme.isGlassEnabled && toolbarIsLight && theme.keyDepth3dDp <= 2f,
+                onClick = onCollapseKeyboard
             )
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -1371,7 +1490,18 @@ private fun KeyboardTopBar(
                                 textColor = textColor,
                                 accentColor = accentColor,
                                 chipSizeDp = chipSize,
+                                isMinimalFlat = !theme.isGlassEnabled && toolbarIsLight && theme.keyDepth3dDp <= 2f,
                                 onClick = onOpenSettings
+                            )
+                            "COLLAPSE" -> ToolbarIconChip(
+                                icon = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Collapse Keyboard",
+                                active = false,
+                                textColor = textColor,
+                                accentColor = accentColor,
+                                chipSizeDp = chipSize,
+                                isMinimalFlat = !theme.isGlassEnabled && toolbarIsLight && theme.keyDepth3dDp <= 2f,
+                                onClick = onCollapseKeyboard
                             )
                         }
                     }
@@ -1389,8 +1519,28 @@ private fun ToolbarIconChip(
     textColor: Color,
     accentColor: Color,
     chipSizeDp: androidx.compose.ui.unit.Dp = 38.dp,
+    isMinimalFlat: Boolean = false,
     onClick: () -> Unit
 ) {
+    if (isMinimalFlat) {
+        Box(
+            modifier = Modifier
+                .size(chipSizeDp)
+                .clip(CircleShape)
+                .background(if (active) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                .clickable(onClick = onClick)
+                .testTag("toolbar_${contentDescription.lowercase().replace(' ', '_')}"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) accentColor else textColor.copy(alpha = 0.78f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        return
+    }
     val isLightText = textColor.luminance() > 0.55f
     val chipBg = when {
         active -> accentColor.copy(alpha = 0.28f)
@@ -1440,9 +1590,13 @@ private fun ToolbarIconChip(
 private fun KeyboardKeyButton(
     key: KeyModel,
     theme: KeyboardTheme,
-    uiState: KeyboardUiState,
+    mode: KeyboardMode,
+    shifted: Boolean,
+    capsLock: Boolean,
+    enterLabel: String,
     settings: KeyboardSettings,
     isCompactRow: Boolean = false,
+    isTopRow: Boolean = false,
     isPressed: Boolean = false,
     isGlideHighlight: Boolean = false,
     showAlternatesPopup: Boolean = false,
@@ -1479,7 +1633,7 @@ private fun KeyboardKeyButton(
     val isActionKey = key.type != KeyType.CHARACTER && key.type != KeyType.SPACE
     val isEnter = key.type == KeyType.ENTER
     val isSpace = key.type == KeyType.SPACE
-    val isActiveShift = key.type == KeyType.SHIFT && (uiState.shifted || uiState.capsLock)
+    val isActiveShift = key.type == KeyType.SHIFT && (shifted || capsLock)
     val keyOverride = remember(theme.perKeyOverrides, key.type, key.label) {
         resolveKeyOverrideFor(theme.perKeyOverrides, key.type.name, key.label)
     }
@@ -1490,12 +1644,14 @@ private fun KeyboardKeyButton(
         theme.keyOpacity
     }
 
-    val isNumberPad = uiState.mode == KeyboardMode.NUMBER_PAD
+    val isNumberPad = mode == KeyboardMode.NUMBER_PAD
     val isNumpadPill = isNumberPad && (isEnter || key.type == KeyType.MODE_SWITCH && (key.label == "ကခ" || key.label == "ABC"))
     val isNumpadFrameless = isNumberPad && !isNumpadPill
 
+    val useTopRowTint = isTopRow && !isNumberPad && theme.topRowKeyColor != null && keyOverride?.backgroundColor == null
     val unpressedColor = when {
         keyOverride?.backgroundColor != null -> Color(keyOverride.backgroundColor)
+        useTopRowTint -> Color(theme.topRowKeyColor!!)
         isEnter -> Color(theme.accentColor)
         isNumpadFrameless -> Color.Transparent
         isNumpadPill -> Color(theme.specialKeyColor).copy(alpha = (effectiveAlpha * 0.78f).coerceIn(0.28f, 0.72f))
@@ -1507,6 +1663,7 @@ private fun KeyboardKeyButton(
     val secondaryGradColor = when {
         keyOverride?.secondaryColor != null -> Color(keyOverride.secondaryColor)
         keyOverride?.backgroundColor != null -> Color(keyOverride.backgroundColor)
+        useTopRowTint -> Color(theme.topRowKeySecondaryColor ?: theme.topRowKeyColor!!)
         isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
         isEnter -> Color(theme.accentColor)
         isActiveShift -> Color(theme.accentColor).copy(alpha = 0.28f)
@@ -1526,11 +1683,16 @@ private fun KeyboardKeyButton(
 
     val textColor = when {
         keyOverride?.textColor != null -> Color(keyOverride.textColor)
+        useTopRowTint && theme.topRowTextColor != null -> Color(theme.topRowTextColor)
         isEnter -> Color.White
         isActiveShift -> Color(theme.accentColor)
         else -> Color(theme.keyTextColor)
     }
-    val secTextColor = Color(theme.secondaryLabelColor)
+    val secTextColor = if (useTopRowTint && theme.topRowTextColor != null) {
+        Color(theme.topRowTextColor).copy(alpha = 0.78f)
+    } else {
+        Color(theme.secondaryLabelColor)
+    }
 
     val effectiveCornerRadius = keyOverride?.cornerRadiusDp ?: theme.cornerRadiusDp
     val cornerShape: Shape = resolveKeyShape(
@@ -1588,6 +1750,10 @@ private fun KeyboardKeyButton(
     }
     val pressGlowColor = Color(theme.pressedKeyColor)
 
+    val showCornerBow = theme.cornerBowOnModifiers &&
+        !isNumpadFrameless &&
+        (key.type == KeyType.SHIFT || key.type == KeyType.BACKSPACE || key.type == KeyType.MODE_SWITCH || key.type == KeyType.ENTER)
+
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -1595,6 +1761,10 @@ private fun KeyboardKeyButton(
                 scaleY = scale * theme.keyHeightScale.coerceIn(0.80f, 1.06f)
                 translationY = if (isNumpadFrameless) 0f else pressOffsetY
             }
+    ) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
             .then(
                 if (isNumpadFrameless) {
                     Modifier
@@ -1697,6 +1867,7 @@ private fun KeyboardKeyButton(
                 ledPhaseProvider = ledPhaseProvider,
                 keyXNorm = keyXNorm,
                 keyYNorm = keyYNorm,
+                isCrystalAcrylic = theme.isCrystalAcrylic,
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -1737,26 +1908,49 @@ private fun KeyboardKeyButton(
             )
         }
         if (isPressed && !isGlideHighlight && settings.keyPopupEnabled && key.type == KeyType.CHARACTER && !showAlternatesPopup) {
+            // Floating teardrop/pill preview bubble positioned directly above the pressed key
+            val teardropShape = remember {
+                GenericShape { size, _ ->
+                    val w = size.width
+                    val h = size.height
+                    val neckH = h * 0.20f
+                    val bodyH = h - neckH
+                    val r = minOf(w, bodyH) * 0.42f
+                    val stemHalf = w * 0.22f
+                    moveTo(r, 0f)
+                    lineTo(w - r, 0f)
+                    quadraticTo(w, 0f, w, r)
+                    lineTo(w, bodyH - r * 0.7f)
+                    quadraticTo(w, bodyH, w * 0.5f + stemHalf, bodyH + neckH * 0.28f)
+                    quadraticTo(w * 0.5f + stemHalf * 0.65f, h, w * 0.5f, h)
+                    quadraticTo(w * 0.5f - stemHalf * 0.65f, h, w * 0.5f - stemHalf, bodyH + neckH * 0.28f)
+                    quadraticTo(0f, bodyH, 0f, bodyH - r * 0.7f)
+                    lineTo(0f, r)
+                    quadraticTo(0f, 0f, r, 0f)
+                    close()
+                }
+            }
             Popup(
                 alignment = popupHorizontalAlignment,
-                offset = IntOffset(0, -138),
+                offset = IntOffset(0, -158),
                 properties = PopupProperties(focusable = false)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 48.dp, height = 54.dp)
-                        .shadow(10.dp, RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(width = 48.dp, height = 62.dp)
+                        .shadow(10.dp, teardropShape)
+                        .clip(teardropShape)
                         .background(Color(theme.keyColor))
-                        .border(1.2.dp, Color(theme.accentColor).copy(alpha = 0.7f), RoundedCornerShape(14.dp)),
+                        .border(1.dp, Color(theme.accentColor).copy(alpha = 0.38f), teardropShape)
+                        .padding(bottom = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = KeyboardLayout.formatKeyDisplayLabel(key.label),
                         color = Color(theme.keyTextColor),
-                        fontSize = (theme.fontSizeSp + 5f).sp,
+                        fontSize = (theme.fontSizeSp + 6f).sp,
                         fontFamily = LocalKeyboardFontFamily.current,
-                        fontWeight = resolvedFontWeight,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -1775,8 +1969,8 @@ private fun KeyboardKeyButton(
                     modifier = Modifier
                         .shadow(14.dp, RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(theme.backgroundSecondaryColor))
-                        .border(1.2.dp, Color(theme.accentColor).copy(alpha = 0.75f), RoundedCornerShape(16.dp))
+                        .background(Color(theme.keyColor))
+                        .border(1.dp, Color(theme.accentColor).copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                         .padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -1788,7 +1982,7 @@ private fun KeyboardKeyButton(
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(
                                     if (isHighlighted) Color(theme.accentColor)
-                                    else Color(theme.keyColor).copy(alpha = 0.92f)
+                                    else Color(theme.specialKeyColor).copy(alpha = 0.45f)
                                 )
                                 .clickable { onAltOptionClick(alt) },
                             contentAlignment = Alignment.Center
@@ -1812,23 +2006,36 @@ private fun KeyboardKeyButton(
         val isDigitHint = hintText.length == 1 && hintText[0] in '0'..'9'
         val isDigitKey = key.label.length == 1 && (key.label[0] in '0'..'9' || key.label[0] in '၀'..'၉')
         val hideRedundantDigitHint = isDigitHint && (isDigitKey || settings.numberRowEnabled)
+        val hasLongPressAlts = key.longPressOptions.isNotEmpty()
         val showHint = settings.secondaryLabelsEnabled &&
             hintText.isNotEmpty() &&
             key.type == KeyType.CHARACTER &&
             !hideRedundantDigitHint
         if (showHint) {
-            Text(
-                text = hintText,
-                color = secTextColor.copy(alpha = if (settings.highContrastMode) 0.80f else 0.42f),
-                fontSize = settings.secondaryLabelSizeSp.coerceAtMost(7.5f).sp,
-                lineHeight = 7.5.sp,
-                fontFamily = LocalKeyboardFontFamily.current,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 1.dp, end = 2.5.dp)
-            )
+            if (isDigitHint || hintText.length == 1 && hintText[0].code < 128) {
+                Text(
+                    text = hintText,
+                    color = secTextColor.copy(alpha = if (settings.highContrastMode) 0.80f else 0.56f),
+                    fontSize = settings.secondaryLabelSizeSp.coerceAtMost(7.5f).sp,
+                    lineHeight = 7.5.sp,
+                    fontFamily = LocalKeyboardFontFamily.current,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 1.5.dp, end = 2.5.dp)
+                )
+            } else if (hasLongPressAlts) {
+                // Clean muted hint dot for Myanmar keys with long-press slide alternates
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 3.5.dp, end = 3.5.dp)
+                        .size(3.5.dp)
+                        .clip(CircleShape)
+                        .background(secTextColor.copy(alpha = if (settings.highContrastMode) 0.85f else 0.42f))
+                )
+            }
         }
 
         val useEmbossed = settings.embossedTextEnabled && !settings.performanceMode
@@ -1859,11 +2066,11 @@ private fun KeyboardKeyButton(
             ) {
                 EmbossedKeyIcon(
                     imageVector = when {
-                        uiState.capsLock -> Icons.Rounded.KeyboardCapslock
-                        uiState.shifted -> Icons.Rounded.ArrowUpward
+                        capsLock -> Icons.Rounded.KeyboardCapslock
+                        shifted -> Icons.Rounded.ArrowUpward
                         else -> Icons.Rounded.KeyboardArrowUp
                     },
-                    contentDescription = if (uiState.capsLock) "Caps Lock" else "Shift",
+                    contentDescription = if (capsLock) "Caps Lock" else "Shift",
                     tint = textColor,
                     size = 23.dp,
                     embossed = useEmbossed,
@@ -1877,7 +2084,7 @@ private fun KeyboardKeyButton(
                     keyXNorm = keyXNorm,
                     keyYNorm = keyYNorm
                 )
-                if (uiState.capsLock) {
+                if (capsLock) {
                     Spacer(modifier = Modifier.height(1.dp))
                     Box(
                         modifier = Modifier
@@ -1905,7 +2112,7 @@ private fun KeyboardKeyButton(
                 keyYNorm = keyYNorm
             )
             KeyType.ENTER -> {
-                if (uiState.enterLabel == "↵") {
+                if (enterLabel == "↵") {
                     EmbossedKeyIcon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
                         contentDescription = "Enter",
@@ -1913,12 +2120,12 @@ private fun KeyboardKeyButton(
                         size = 21.dp,
                         embossed = useEmbossed,
                         embossDepth = embossDepth,
-                        isLightSurface = false,
+                        isLightSurface = isLightKeycap,
                         isPressed = isPressed
                     )
                 } else {
                     StyledKeyLabel(
-                        text = uiState.enterLabel,
+                        text = enterLabel,
                         color = textColor,
                         fontSize = 14.sp,
                         lineHeight = 19.sp,
@@ -1927,7 +2134,7 @@ private fun KeyboardKeyButton(
                         textEffect = theme.textEffect,
                         embossed = useEmbossed,
                         embossDepth = embossDepth,
-                        isLightSurface = false,
+                        isLightSurface = isLightKeycap,
                         isPressed = isPressed
                     )
                 }
@@ -2055,6 +2262,15 @@ private fun KeyboardKeyButton(
                 )
             }
         }
+    }
+    if (showCornerBow) {
+        CornerRibbonBowBadge(
+            size = if (isCompactRow) 16.dp else 20.dp,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = (-3).dp, y = (-4).dp)
+        )
+    }
     }
 }
 

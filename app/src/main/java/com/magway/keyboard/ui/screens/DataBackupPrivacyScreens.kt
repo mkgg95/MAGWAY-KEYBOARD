@@ -319,6 +319,9 @@ fun DataBackupScreen(
     if (confirmResetAll) {
         AlertDialog(
             onDismissRequest = { confirmResetAll = false },
+            containerColor = androidx.compose.ui.graphics.Color(0xFF162038),
+            titleContentColor = androidx.compose.ui.graphics.Color(0xFFF8FAFF),
+            textContentColor = androidx.compose.ui.graphics.Color(0xFFD5E2F5),
             title = { Text("Settings အားလုံးကို Reset လုပ်မည်လား?") },
             text = { Text("ဘာသာစကားရွေးချယ်မှု၊ အရွယ်အစား၊ Theme ရွေးချယ်မှုနှင့် စာရိုက်ဆက်တင်အားလုံး မူလအတိုင်း ပြန်ဖြစ်သွားပါမည်။") },
             confirmButton = {

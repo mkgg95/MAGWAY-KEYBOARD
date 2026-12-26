@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.magway.keyboard.theme.CornerRibbonBowBadge
 import com.magway.keyboard.theme.DecorationLayer
 import com.magway.keyboard.theme.EmbossedKeycapOverlay
 import com.magway.keyboard.theme.KeyPressAnimationStyle
@@ -122,8 +123,8 @@ fun ProductSurfaceCard(
         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 150),
         label = "surface_card_scale"
     )
+    val lipHeight = if (pressed && onClick != null) 1.dp else 3.dp
 
-    val outlineColor = MaterialTheme.colorScheme.outline
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -132,20 +133,21 @@ fun ProductSurfaceCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (pressed && onClick != null) 3.dp else 10.dp,
+                elevation = if (pressed && onClick != null) 4.dp else 14.dp,
                 shape = shape,
-                ambientColor = Color(0xFF6366F1).copy(alpha = 0.12f),
-                spotColor = Color(0xFF475569).copy(alpha = 0.16f)
+                ambientColor = Color(0xFF38BDF8).copy(alpha = 0.22f),
+                spotColor = Color.Black.copy(alpha = 0.68f)
             )
             .clip(shape)
-            .background(Color(0xFFDCE1EE).copy(alpha = 0.92f))
-            .padding(bottom = if (pressed && onClick != null) 1.5.dp else 3.dp)
+            .background(Color(0xFF070C18))
+            .padding(bottom = lipHeight)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.surface,
-                        Color(0xFFFDFDFF)
+                        Color(0xF5233252),
+                        Color(0xF5162138),
+                        Color(0xF510182B)
                     )
                 )
             )
@@ -153,8 +155,9 @@ fun ProductSurfaceCard(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.95f),
-                        outlineColor.copy(alpha = 0.90f)
+                        Color(0xFF93C5FD).copy(alpha = 0.44f),
+                        Color(0xFF38BDF8).copy(alpha = 0.16f),
+                        Color(0xFF0F172A).copy(alpha = 0.60f)
                     )
                 ),
                 shape = shape
@@ -212,24 +215,40 @@ fun HeroGlassSurface(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val surface = MaterialTheme.colorScheme.surface
-    val container = MaterialTheme.colorScheme.surfaceContainer
+    val shape = RoundedCornerShape(22.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(4.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f))
+            .shadow(
+                elevation = 16.dp,
+                shape = shape,
+                ambientColor = Color(0xFF38BDF8).copy(alpha = 0.26f),
+                spotColor = Color.Black.copy(alpha = 0.70f)
+            )
+            .clip(shape)
+            .background(Color(0xFF070C18))
+            .padding(bottom = 3.5.dp)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        surface.copy(alpha = 0.96f),
-                        container.copy(alpha = 0.92f)
+                        Color(0xF5263759),
+                        Color(0xF5151F35),
+                        Color(0xF50F1629)
                     )
                 )
             )
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .border(
+                width = 1.1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF7DD3FC).copy(alpha = 0.50f),
+                        Color(0xFF3B82F6).copy(alpha = 0.18f)
+                    )
+                ),
+                shape = shape
+            )
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),
@@ -264,30 +283,36 @@ fun Primary3DButton(
     )
 
     val shape = CircleShape
-    val depthLip = 4.5.dp
+    val depthLip = 4.dp
     val useBrandGradient = accentColor == MaterialTheme.colorScheme.primary
     val leftTopColor = when {
         !enabled -> LightDisabledContainer
-        useBrandGradient -> Color(0xFF6366F1)
+        useBrandGradient -> Color(0xFF7C3AED)
         else -> accentColor
     }
     val rightBottomColor = when {
         !enabled -> LightDisabledContainer
-        useBrandGradient -> Color(0xFFA855F7)
+        useBrandGradient -> Color(0xFF0284C7)
         else -> Color(
-            red = (accentColor.red * 0.84f).coerceIn(0f, 1f),
-            green = (accentColor.green * 0.84f).coerceIn(0f, 1f),
-            blue = (accentColor.blue * 0.92f).coerceIn(0f, 1f),
+            red = (accentColor.red * 0.76f).coerceIn(0f, 1f),
+            green = (accentColor.green * 0.80f).coerceIn(0f, 1f),
+            blue = (accentColor.blue * 0.86f).coerceIn(0f, 1f),
             alpha = 1f
         )
     }
+    val resolvedTextColor = when {
+        !enabled -> LightDisabledContent
+        useBrandGradient -> Color.White
+        accentColor.luminance() > 0.52f -> Color(0xFF041320)
+        else -> Color.White
+    }
     val baseLipColor = when {
         !enabled -> Color.Transparent
-        useBrandGradient -> LightPrimaryGlossBottom
+        useBrandGradient -> Color(0xFF2E1065)
         else -> Color(
-            red = (accentColor.red * 0.65f).coerceIn(0f, 1f),
-            green = (accentColor.green * 0.65f).coerceIn(0f, 1f),
-            blue = (accentColor.blue * 0.72f).coerceIn(0f, 1f),
+            red = (accentColor.red * 0.48f).coerceIn(0f, 1f),
+            green = (accentColor.green * 0.48f).coerceIn(0f, 1f),
+            blue = (accentColor.blue * 0.56f).coerceIn(0f, 1f),
             alpha = 1f
         )
     }
@@ -362,7 +387,7 @@ fun Primary3DButton(
                 horizontalArrangement = Arrangement.Center
             ) {
                 CompositionLocalProvider(
-                    LocalContentColor provides if (enabled) contentColor else LightDisabledContent
+                    LocalContentColor provides if (enabled) resolvedTextColor else LightDisabledContent
                 ) {
                     content()
                 }
@@ -395,11 +420,11 @@ fun Secondary3DButton(
     )
 
     val shape = CircleShape
-    val depthLip = 3.5.dp
-    val topColor = if (enabled) Color(0xFFFFFFFF) else LightDisabledContainer
-    val bottomColor = if (enabled) Color(0xFFF5F6FF) else LightDisabledContainer
-    val baseLipColor = if (enabled) Color(0xFFC7D2FE) else Color.Transparent
-    val tintColor = if (enabled) Color(0xFF4F46E5) else LightDisabledContent
+    val depthLip = 3.dp
+    val topColor = if (enabled) Color(0xFF2A3C5E) else LightDisabledContainer
+    val bottomColor = if (enabled) Color(0xFF17223B) else LightDisabledContainer
+    val baseLipColor = if (enabled) Color(0xFF0A101E) else Color.Transparent
+    val tintColor = if (enabled) Color(0xFFF0F9FF) else LightDisabledContent
 
     Box(
         modifier = modifier
@@ -434,9 +459,9 @@ fun Secondary3DButton(
                     .height(height)
                     .align(Alignment.BottomCenter)
                     .shadow(
-                        elevation = if (pressed) 0.dp else 3.dp,
+                        elevation = if (pressed) 1.dp else 5.dp,
                         shape = shape,
-                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        ambientColor = Color(0xFF38BDF8).copy(alpha = 0.22f)
                     )
                     .clip(shape)
                     .background(baseLipColor)
@@ -451,9 +476,18 @@ fun Secondary3DButton(
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
                 .border(
-                    1.25.dp,
-                    if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline,
-                    shape
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        if (enabled) {
+                            listOf(
+                                Color(0xFF7DD3FC).copy(alpha = 0.45f),
+                                Color(0xFF3B82F6).copy(alpha = 0.18f)
+                            )
+                        } else {
+                            listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline)
+                        }
+                    ),
+                    shape = shape
                 )
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
@@ -498,15 +532,26 @@ fun TertiaryTextButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
-    val bgColor = if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else LightDisabledContainer
-    val borderColor = if (enabled) MaterialTheme.colorScheme.outline.copy(alpha = 0.55f) else Color.Transparent
-    val tint = if (enabled) MaterialTheme.colorScheme.primary else LightDisabledContent
+    val tint = if (enabled) Color(0xFF7DD3FC) else LightDisabledContent
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 44.dp)
             .clip(CircleShape)
-            .background(bgColor)
-            .border(1.dp, borderColor, CircleShape)
+            .background(if (enabled) Color(0xFF090E1A) else Color.Transparent)
+            .padding(bottom = if (enabled) 2.dp else 0.dp)
+            .clip(CircleShape)
+            .background(
+                if (enabled) {
+                    Brush.verticalGradient(listOf(Color(0xFF243554), Color(0xFF162138)))
+                } else {
+                    Brush.verticalGradient(listOf(LightDisabledContainer, LightDisabledContainer))
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = if (enabled) Color(0xFF7DD3FC).copy(alpha = 0.36f) else Color.Transparent,
+                shape = CircleShape
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -578,29 +623,41 @@ fun CompactNavRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .shadow(
-                        elevation = 5.dp,
-                        shape = RoundedCornerShape(14.dp),
-                        ambientColor = resolvedBadgeBg.copy(alpha = 0.22f),
-                        spotColor = resolvedBadgeBg.copy(alpha = 0.22f)
+                        elevation = 8.dp,
+                        shape = RoundedCornerShape(13.dp),
+                        ambientColor = resolvedBadgeBg.copy(alpha = 0.45f),
+                        spotColor = resolvedBadgeBg.copy(alpha = 0.50f)
                     )
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFE2E8F0).copy(alpha = 0.85f))
-                    .padding(bottom = 2.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(13.dp))
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FA))
+                        Brush.linearGradient(
+                            colors = listOf(
+                                resolvedBadgeBg.copy(
+                                    red = (resolvedBadgeBg.red + 0.14f).coerceAtMost(1f),
+                                    green = (resolvedBadgeBg.green + 0.14f).coerceAtMost(1f),
+                                    blue = (resolvedBadgeBg.blue + 0.14f).coerceAtMost(1f)
+                                ),
+                                resolvedBadgeBg.copy(
+                                    red = (resolvedBadgeBg.red * 0.72f).coerceAtLeast(0f),
+                                    green = (resolvedBadgeBg.green * 0.72f).coerceAtLeast(0f),
+                                    blue = (resolvedBadgeBg.blue * 0.88f).coerceAtLeast(0f)
+                                )
+                            )
                         )
                     )
-                    .border(1.dp, Color.White, RoundedCornerShape(14.dp)),
+                    .border(
+                        width = 0.9.dp,
+                        color = Color.White.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(13.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = resolvedBadgeBg,
+                    tint = Color.White,
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -672,24 +729,36 @@ fun SettingsNavRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .shadow(
-                        elevation = 5.dp,
-                        shape = RoundedCornerShape(14.dp),
-                        ambientColor = accentColor.copy(alpha = 0.22f)
+                        elevation = 8.dp,
+                        shape = RoundedCornerShape(13.dp),
+                        ambientColor = accentColor.copy(alpha = 0.45f)
                     )
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFE2E8F0).copy(alpha = 0.85f))
-                    .padding(bottom = 2.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFF5F6FA))))
-                    .border(1.dp, Color.White, RoundedCornerShape(14.dp)),
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accentColor.copy(
+                                    red = (accentColor.red + 0.14f).coerceAtMost(1f),
+                                    green = (accentColor.green + 0.14f).coerceAtMost(1f),
+                                    blue = (accentColor.blue + 0.14f).coerceAtMost(1f)
+                                ),
+                                accentColor.copy(
+                                    red = (accentColor.red * 0.72f).coerceAtLeast(0f),
+                                    green = (accentColor.green * 0.72f).coerceAtLeast(0f),
+                                    blue = (accentColor.blue * 0.88f).coerceAtLeast(0f)
+                                )
+                            )
+                        )
+                    )
+                    .border(0.9.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = accentColor,
+                    tint = Color.White,
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -737,17 +806,56 @@ fun IconSwitchRow(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val badgeShape = if (badgeFilled) RoundedCornerShape(12.dp) else CircleShape
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(if (badgeFilled) RoundedCornerShape(10.dp) else CircleShape)
-                    .background(if (badgeFilled) badgeColor else badgeColor.copy(alpha = 0.14f)),
+                    .size(if (badgeFilled) 38.dp else 36.dp)
+                    .shadow(
+                        elevation = if (badgeFilled) 8.dp else 4.dp,
+                        shape = badgeShape,
+                        ambientColor = badgeColor.copy(alpha = if (badgeFilled) 0.45f else 0.25f)
+                    )
+                    .clip(badgeShape)
+                    .background(
+                        if (badgeFilled) {
+                            Brush.linearGradient(
+                                listOf(
+                                    badgeColor.copy(
+                                        red = (badgeColor.red + 0.12f).coerceAtMost(1f),
+                                        green = (badgeColor.green + 0.12f).coerceAtMost(1f),
+                                        blue = (badgeColor.blue + 0.12f).coerceAtMost(1f)
+                                    ),
+                                    badgeColor.copy(
+                                        red = (badgeColor.red * 0.68f).coerceAtLeast(0f),
+                                        green = (badgeColor.green * 0.68f).coerceAtLeast(0f),
+                                        blue = (badgeColor.blue * 0.82f).coerceAtLeast(0f)
+                                    )
+                                )
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                listOf(
+                                    badgeColor.copy(alpha = 0.28f),
+                                    badgeColor.copy(alpha = 0.14f)
+                                )
+                            )
+                        }
+                    )
+                    .border(
+                        width = 0.9.dp,
+                        color = if (badgeFilled) Color.White.copy(alpha = 0.38f) else badgeColor.copy(alpha = 0.48f),
+                        shape = badgeShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (badgeFilled) Color.White else badgeColor,
+                    tint = if (badgeFilled) Color.White else badgeColor.copy(
+                        red = (badgeColor.red + 0.22f).coerceAtMost(1f),
+                        green = (badgeColor.green + 0.22f).coerceAtMost(1f),
+                        blue = (badgeColor.blue + 0.22f).coerceAtMost(1f)
+                    ),
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -1055,12 +1163,12 @@ fun CompactSliderRow(
 ) {
     var isDragging by remember { mutableStateOf(false) }
     val badgeBg by animateColorAsState(
-        targetValue = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        targetValue = if (isDragging) Color(0xFF0284C7) else Color(0xFF1A3658),
         animationSpec = tween(160),
         label = "slider_badge_bg"
     )
     val badgeFg by animateColorAsState(
-        targetValue = if (isDragging) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+        targetValue = if (isDragging) Color.White else Color(0xFFBAE6FD),
         animationSpec = tween(160),
         label = "slider_badge_fg"
     )
@@ -1084,7 +1192,8 @@ fun CompactSliderRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
@@ -1104,8 +1213,8 @@ fun CompactSliderRow(
                     .clip(CircleShape)
                     .background(badgeBg)
                     .border(
-                        width = 0.8.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDragging) 0.5f else 0.2f),
+                        width = 1.dp,
+                        color = Color(0xFF7DD3FC).copy(alpha = if (isDragging) 0.85f else 0.40f),
                         shape = CircleShape
                     )
                     .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1140,16 +1249,20 @@ fun StatusBadge(
     modifier: Modifier = Modifier
 ) {
     val (bgColor, fgColor, icon) = when (tone) {
-        StatusTone.SUCCESS -> Triple(Color(0xFFDCFCE7), Color(0xFF047857), Icons.Rounded.CheckCircle)
-        StatusTone.WARNING -> Triple(Color(0xFFFEF3C7), Color(0xFFB45309), Icons.Rounded.ErrorOutline)
-        StatusTone.NEUTRAL -> Triple(Color(0xFFEEF2FF), Color(0xFF4338CA), Icons.Rounded.Info)
+        StatusTone.SUCCESS -> Triple(Color(0xFF0E3828), Color(0xFF86EFAC), Icons.Rounded.CheckCircle)
+        StatusTone.WARNING -> Triple(Color(0xFF3A290D), Color(0xFFFDE047), Icons.Rounded.ErrorOutline)
+        StatusTone.NEUTRAL -> Triple(Color(0xFF143558), Color(0xFFBAE6FD), Icons.Rounded.Info)
     }
 
     Row(
         modifier = modifier
+            .shadow(4.dp, CircleShape, ambientColor = fgColor.copy(alpha = 0.28f))
+            .clip(CircleShape)
+            .background(Color(0xFF070C17))
+            .padding(bottom = 1.5.dp)
             .clip(CircleShape)
             .background(bgColor)
-            .border(1.dp, fgColor.copy(alpha = 0.22f), CircleShape)
+            .border(1.dp, fgColor.copy(alpha = 0.60f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1346,7 +1459,7 @@ fun MiniKeyboardPreview(
     )
     val miniKeyLipDp = 1.3.dp
 
-    // Single source of truth for Myanmar: render exact 5-row Gboard layout across ALL theme previews
+    // Single source of truth for Myanmar: render exact 4-row Gboard layout across ALL theme previews
     if (mode == KeyboardMode.MYANMAR) {
         val mmRows = remember {
             com.magway.keyboard.keyboard.KeyboardLayout.rowsFor(
@@ -1380,7 +1493,8 @@ fun MiniKeyboardPreview(
                     .padding(horizontal = 3.dp, vertical = 3.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                mmRows.forEach { row ->
+                mmRows.forEachIndexed { rowIndex, row ->
+                    val isTopRow = rowIndex == 0
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1392,6 +1506,7 @@ fun MiniKeyboardPreview(
                             val isSpace = key.type == com.magway.keyboard.keyboard.KeyType.SPACE
                             val isAction = key.type != com.magway.keyboard.keyboard.KeyType.CHARACTER && !isSpace
                             val ov = resolveKeyOverrideFor(theme.perKeyOverrides, key.type.name, key.label)
+                            val useTopTint = isTopRow && theme.topRowKeyColor != null && ov?.backgroundColor == null
                             val shape = resolveKeyShape(
                                 style = theme.keyShape,
                                 cornerRadiusDp = ov?.cornerRadiusDp ?: theme.cornerRadiusDp,
@@ -1402,6 +1517,7 @@ fun MiniKeyboardPreview(
                             } else theme.keyOpacity
                             val capTop = when {
                                 ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                useTopTint -> Color(theme.topRowKeyColor!!)
                                 isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
                                 isEnter -> accentCol
                                 isAction -> specialCol.copy(alpha = effAlpha)
@@ -1410,6 +1526,7 @@ fun MiniKeyboardPreview(
                             val capBot = when {
                                 ov?.secondaryColor != null -> Color(ov.secondaryColor)
                                 ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                useTopTint -> Color(theme.topRowKeySecondaryColor ?: theme.topRowKeyColor!!)
                                 isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
                                 isEnter -> enterLipCol
                                 isAction -> specialCol.copy(alpha = (effAlpha - 0.05f).coerceAtLeast(0.2f))
@@ -1417,6 +1534,7 @@ fun MiniKeyboardPreview(
                             }
                             val capText = when {
                                 ov?.textColor != null -> Color(ov.textColor)
+                                useTopTint && theme.topRowTextColor != null -> Color(theme.topRowTextColor)
                                 isEnter -> Color.White
                                 else -> textCol
                             }
@@ -1428,9 +1546,18 @@ fun MiniKeyboardPreview(
                                 shadowIntensity = theme.shadowIntensity
                             )
                             val capIsLight = capTop.luminance() > 0.55f
+                            val showMiniBow = theme.cornerBowOnModifiers &&
+                                (key.type == com.magway.keyboard.keyboard.KeyType.SHIFT ||
+                                    key.type == com.magway.keyboard.keyboard.KeyType.BACKSPACE ||
+                                    key.type == com.magway.keyboard.keyboard.KeyType.MODE_SWITCH ||
+                                    key.type == com.magway.keyboard.keyboard.KeyType.ENTER)
                             Box(
                                 modifier = Modifier
                                     .weight(key.weight)
+                                    .fillMaxSize()
+                            ) {
+                            Box(
+                                modifier = Modifier
                                     .fillMaxSize()
                                     .shadow((theme.shadowIntensity * 2.0f).dp, shape)
                                     .clip(shape)
@@ -1451,6 +1578,7 @@ fun MiniKeyboardPreview(
                                         intensity = effGloss,
                                         isLightKey = capIsLight && !isEnter,
                                         isPressed = false,
+                                        isCrystalAcrylic = theme.isCrystalAcrylic,
                                         modifier = Modifier.matchParentSize()
                                     )
                                 }
@@ -1496,7 +1624,7 @@ fun MiniKeyboardPreview(
                                     com.magway.keyboard.keyboard.KeyType.ENTER -> Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
                                         contentDescription = "Enter",
-                                        tint = Color.White,
+                                        tint = capText,
                                         modifier = Modifier.size(iconSize)
                                     )
                                     com.magway.keyboard.keyboard.KeyType.SPACE -> Text(
@@ -1531,6 +1659,15 @@ fun MiniKeyboardPreview(
                                         isLightSurface = capIsLight && !isEnter
                                     )
                                 }
+                            }
+                            if (showMiniBow) {
+                                CornerRibbonBowBadge(
+                                    size = if (heightDp < 140.dp) 8.5.dp else 10.5.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .offset(x = (-1.5).dp, y = (-2).dp)
+                                )
+                            }
                             }
                         }
                     }
@@ -2204,7 +2341,8 @@ fun InteractiveKeyboardPreview(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy((previewGapDp * 1.15f).dp)
                         ) {
-                    rows.forEach { row ->
+                    rows.forEachIndexed { rowIndex, row ->
+                        val isTopRow = rowIndex == 0
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2227,11 +2365,13 @@ fun InteractiveKeyboardPreview(
                                 val isSpace = key.type == com.magway.keyboard.keyboard.KeyType.SPACE
                                 val isAction = key.type != com.magway.keyboard.keyboard.KeyType.CHARACTER && !isSpace
                                 val ov = resolveKeyOverrideFor(theme.perKeyOverrides, key.type.name, key.label)
+                                val useTopTint = isTopRow && theme.topRowKeyColor != null && ov?.backgroundColor == null
                                 val effAlpha = if (theme.keyBgBlendMode && !isEnter && !isSpace && ov?.backgroundColor == null) {
                                     theme.keyOpacity.coerceIn(0.22f, 0.72f)
                                 } else theme.keyOpacity
                                 val bgTop = when {
                                     ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                    useTopTint -> Color(theme.topRowKeyColor!!)
                                     isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
                                     isEnter -> accentCol
                                     isPressed -> Color(theme.pressedKeyColor).copy(alpha = 0.60f)
@@ -2242,6 +2382,7 @@ fun InteractiveKeyboardPreview(
                                 val bgBot = when {
                                     ov?.secondaryColor != null -> Color(ov.secondaryColor)
                                     ov?.backgroundColor != null -> Color(ov.backgroundColor)
+                                    useTopTint -> Color(theme.topRowKeySecondaryColor ?: theme.topRowKeyColor!!)
                                     isSpace && theme.spacebarBgColor != null -> Color(theme.spacebarBgColor)
                                     isEnter -> Color(red = accentCol.red * 0.78f, green = accentCol.green * 0.78f, blue = accentCol.blue * 0.85f, alpha = 1f)
                                     isPressed -> bgTop
@@ -2250,6 +2391,7 @@ fun InteractiveKeyboardPreview(
                                 }
                                 val keyLabelCol = when {
                                     ov?.textColor != null -> Color(ov.textColor)
+                                    useTopTint && theme.topRowTextColor != null -> Color(theme.topRowTextColor)
                                     isEnter -> Color.White
                                     else -> textCol
                                 }
@@ -2277,6 +2419,11 @@ fun InteractiveKeyboardPreview(
                                         ?.takeIf { it.exists() }
                                 }
                                 val effGloss = ov?.glossIntensity ?: theme.keyGlossIntensity
+                                val showPreviewBow = theme.cornerBowOnModifiers &&
+                                    (key.type == com.magway.keyboard.keyboard.KeyType.SHIFT ||
+                                        key.type == com.magway.keyboard.keyboard.KeyType.BACKSPACE ||
+                                        key.type == com.magway.keyboard.keyboard.KeyType.MODE_SWITCH ||
+                                        key.type == com.magway.keyboard.keyboard.KeyType.ENTER)
                                 Box(
                                     modifier = Modifier
                                         .weight(key.weight)
@@ -2286,6 +2433,10 @@ fun InteractiveKeyboardPreview(
                                             scaleY = scale * theme.keyHeightScale.coerceIn(0.80f, 1.06f)
                                             translationY = if (isPressed) 2f else 0f
                                         }
+                                ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
                                         .clip(keyShape)
                                         .background(previewLipColor)
                                         .padding(bottom = previewLipDp)
@@ -2372,6 +2523,7 @@ fun InteractiveKeyboardPreview(
                                             isLightKey = isLightPreviewKey && !isEnter,
                                             isPressed = isPressed,
                                             accentColor = Color(theme.pressedKeyColor),
+                                            isCrystalAcrylic = theme.isCrystalAcrylic,
                                             modifier = Modifier.matchParentSize()
                                         )
                                     }
@@ -2410,7 +2562,7 @@ fun InteractiveKeyboardPreview(
                                         com.magway.keyboard.keyboard.KeyType.ENTER -> Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
                                             contentDescription = "Enter",
-                                            tint = Color.White,
+                                            tint = keyLabelCol,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         else -> {
@@ -2438,6 +2590,15 @@ fun InteractiveKeyboardPreview(
                                             )
                                         }
                                     }
+                                }
+                                if (showPreviewBow) {
+                                    CornerRibbonBowBadge(
+                                        size = 15.dp,
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .offset(x = (-2.5).dp, y = (-3).dp)
+                                    )
+                                }
                                 }
                             }
                         }

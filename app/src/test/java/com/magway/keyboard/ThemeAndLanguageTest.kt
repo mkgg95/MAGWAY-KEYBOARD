@@ -104,20 +104,15 @@ class ThemeAndLanguageTest {
             assertTrue("Store tab ${tab.name} must contain at least 1 theme", matches >= 1)
         }
 
-        // Verify exact 5-row Gboard Myanmar Unicode layout (matches user screenshots)
+        // Verify exact 4-row Gboard Myanmar (Unicode) layout
         val mmUnshiftedRows = KeyboardLayout.rowsFor(mode = KeyboardMode.MYANMAR, shifted = false)
-        assertEquals("Myanmar unshifted layout must have 5 rows", 5, mmUnshiftedRows.size)
+        assertEquals("Myanmar unshifted layout must have 4 rows", 4, mmUnshiftedRows.size)
+        assertEquals(listOf("ဆ", "တ", "န", "မ", "အ", "ပ", "က", "င", "သ", "စ", "ဟ"), mmUnshiftedRows[0].map { it.label })
+        assertEquals(listOf("ေ", "ျ", "ိ", "်", "ါ", "့", "ြ", "ု", "ူ", "း", "ဒ"), mmUnshiftedRows[1].map { it.label })
+        assertEquals(listOf("Shift", "ဖ", "ထ", "ခ", "လ", "ဘ", "ည", "ာ", "Del"), mmUnshiftedRows[2].map { it.label })
+        assertEquals(listOf("?123", ",", "Lang", "မြန်မာ", ".", "Enter"), mmUnshiftedRows[3].map { it.label })
         val mmFlat = mmUnshiftedRows.flatten()
-        listOf(
-            "ဈ", "ဝ", "ဋ", "ုံ", "ော", "ဪ", "ရ", "ဂ", "ဟ", "၏",
-            "ဆ", "တ", "န", "မ", "အ", "ပ", "က", "င", "သ", "စ",
-            "ေ", "ျ", "ိ", "်", "ါ", "့", "ြ", "ု", "ူ", "း",
-            "ဖ", "ထ", "ခ", "လ", "ဘ", "ည", "ာ", "ယ",
-            "၊", "။"
-        ).forEach { ch ->
-            assertTrue("Myanmar unshifted layout must contain $ch", mmFlat.any { it.label == ch })
-        }
-        assertTrue(mmFlat.any { it.type == KeyType.MODE_SWITCH && it.label == "?၁၂၃" })
+        assertTrue(mmFlat.any { it.type == KeyType.MODE_SWITCH && it.label == "?123" })
         assertTrue(mmFlat.any { it.type == KeyType.SHIFT })
         assertTrue(mmFlat.any { it.type == KeyType.BACKSPACE })
         assertTrue(mmFlat.any { it.type == KeyType.LANGUAGE_SWITCH })
@@ -125,23 +120,23 @@ class ThemeAndLanguageTest {
         assertTrue(mmFlat.any { it.type == KeyType.ENTER })
 
         val mmShiftedRows = KeyboardLayout.rowsFor(mode = KeyboardMode.MYANMAR, shifted = true)
-        assertEquals("Myanmar shifted layout must have 5 rows", 5, mmShiftedRows.size)
-        val mmShiftedFlat = mmShiftedRows.flatten()
-        listOf(
-            "၁", "၂", "၃", "၄", "၅", "၆", "၇", "၈", "၉", "၀",
-            "ဍ", "ဏ္ဍ", "ဣ", "၎င်း", "ဤ", "၌", "ဥ", "၍", "ဿ", "ဏ",
-            "ဗ", "ှ", "ီ", "္", "ွ", "ံ", "ဲ", "ဒ", "ဓ", "ဋ္ဌ",
-            "ဇ", "ဌ", "ဃ", "ဠ", "ဉ", "ဦ", "ဧ"
-        ).forEach { ch ->
-            assertTrue("Myanmar shifted layout must contain $ch", mmShiftedFlat.any { it.label == ch })
-        }
+        assertEquals("Myanmar shifted layout must have 4 rows", 4, mmShiftedRows.size)
+        assertEquals(listOf("ဈ", "ဝ", "ဣ", "၎", "ဤ", "၌", "ဥ", "၍", "ဿ", "ဏ", "ဧ"), mmShiftedRows[0].map { it.label })
+        assertEquals(listOf("ဗ", "ှ", "ီ", "္", "ွ", "ံ", "ဲ", "ဒ", "ဓ", "ဂ", "ဋ"), mmShiftedRows[1].map { it.label })
+        assertEquals(listOf("Shift", "ဇ", "ဌ", "ဃ", "ဠ", "ယ", "ဉ", "ဦ", "Del"), mmShiftedRows[2].map { it.label })
+        assertEquals(listOf("?123", ",", "Lang", "မြန်မာ", ".", "Enter"), mmShiftedRows[3].map { it.label })
 
         // Verify dotted-circle visual formatter keeps raw output clean
         assertTrue(KeyboardLayout.formatKeyDisplayLabel("ျ").startsWith("\u25CC"))
         assertTrue(KeyboardLayout.formatKeyDisplayLabel("ေ").contains("\u25CC"))
         assertEquals("က", KeyboardLayout.formatKeyDisplayLabel("က"))
 
-        // Verify key long-press alternates & Myanmar symbols return key
+        // Verify requested long-press slide-to-select alternates & Myanmar symbols return key
+        assertEquals(listOf("ခ", "ဂ", "ဃ", "င"), mmFlat.first { it.label == "က" }.longPressOptions)
+        assertEquals(listOf("ဆ", "ဇ", "ဈ"), mmFlat.first { it.label == "စ" }.longPressOptions)
+        assertEquals(listOf("ထ", "ဒ", "ဓ", "ဏ"), mmFlat.first { it.label == "တ" }.longPressOptions)
+        assertEquals(listOf("ဲ", "ံ", "့"), mmFlat.first { it.label == "ေ" }.longPressOptions)
+        assertEquals(listOf("ါ", "ံ"), mmFlat.first { it.label == "ာ" }.longPressOptions)
         val yaPinKey = mmFlat.first { it.label == "ျ" }
         assertTrue(yaPinKey.longPressOptions.contains("ျွ"))
         val asatKey = mmFlat.first { it.label == "်" }
@@ -167,9 +162,13 @@ class ThemeAndLanguageTest {
         assertTrue(qwertyFlat.any { it.type == KeyType.SPACE })
         assertTrue(qwertyFlat.any { it.type == KeyType.ENTER })
 
-        // Fallback works cleanly to Minimal White
+        // Fallback works cleanly to bright-white & light-blue Material You minimal_white theme
         val fallback = ThemePresets.findById("non_existent_theme_id")
         assertEquals("minimal_white", fallback.id)
+        assertEquals(0xFFF2F6FAL, fallback.backgroundColor)
+        assertEquals(0xFFFFFFFFL, fallback.keyColor)
+        assertEquals(0xFFDCE6F1L, fallback.specialKeyColor)
+        assertEquals(0xFF00A3FFL, fallback.accentColor)
     }
 
     @Test
@@ -305,10 +304,15 @@ class ThemeAndLanguageTest {
             assertTrue("Language ${lang.code} must have a country flag", lang.flag.isNotBlank())
         }
 
-        // All 10 requested toolbar actions are registered
-        listOf("EMOJI", "GIF", "STICKER", "CLIPBOARD", "LANGUAGES", "THEMES", "VOICE", "TRANSLATE", "SETTINGS", "MORE").forEach { id ->
+        // All requested toolbar actions are registered including COLLAPSE
+        listOf("EMOJI", "GIF", "STICKER", "CLIPBOARD", "LANGUAGES", "THEMES", "VOICE", "TRANSLATE", "SETTINGS", "MORE", "COLLAPSE").forEach { id ->
             assertTrue("ALL_TOOLBAR_ITEMS must contain $id", KeyboardSettings.ALL_TOOLBAR_ITEMS.contains(id))
         }
+        assertTrue("DEFAULT_TOOLBAR_ITEMS must contain COLLAPSE", KeyboardSettings.DEFAULT_TOOLBAR_ITEMS.contains("COLLAPSE"))
+        assertEquals(280, KeyboardSettings().longPressDurationMs)
+        assertEquals(16f, com.magway.keyboard.keyboard.KeyboardTouchView.SPACE_CURSOR_STEP_DP, 0.01f)
+        assertEquals(380L, com.magway.keyboard.keyboard.KeyboardTouchView.BACKSPACE_INITIAL_DELAY_MS)
+        assertEquals(55L, com.magway.keyboard.keyboard.KeyboardTouchView.BACKSPACE_REPEAT_INTERVAL_MS)
 
         // Shan shifted row 2 has no duplicate keys
         val shanShiftedRow2 = KeyboardLayout.rowsFor(KeyboardMode.SHAN, shifted = true)[1]

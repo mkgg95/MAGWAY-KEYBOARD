@@ -49,7 +49,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemePresets.all)
 
     val activeThemeState: StateFlow<KeyboardTheme> = themeRepository.activeThemeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemePresets.findById("minimal_white"))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemePresets.findById("premium_dark"))
 
     val personalWordsState: StateFlow<List<PersonalWordEntity>> = personalDictionary.allWordsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

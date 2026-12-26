@@ -187,13 +187,21 @@ fun ThemeGalleryScreen(
     var colorsExpanded by remember { mutableStateOf(true) }
     var artExpanded by remember { mutableStateOf(true) }
 
-    val defaultIds = remember {
-        listOf("minimal_white", "amoled_obsidian", "liquid_3d_glass", "graphite_matte")
+    val featured3dIds = remember {
+        listOf(
+            "liquid_3d_glass",
+            "rainbow_neon",
+            "premium_dark",
+            "mango_sunset_grad",
+            "irrawaddy_jade",
+            "japanese_ocean"
+        )
     }
-    val defaultThemes = remember(allThemes) {
+    val featured3dThemes = remember(allThemes) {
         val byId = allThemes.filter { it.isBuiltIn }.associateBy { it.id }
-        defaultIds.mapNotNull { byId[it] }.ifEmpty { allThemes.filter { it.isBuiltIn }.take(4) }
+        featured3dIds.mapNotNull { byId[it] }.ifEmpty { allThemes.filter { it.isBuiltIn }.take(6) }
     }
+    val defaultIds = featured3dIds
     val showGboardSections = selectedCategory == ThemeCategory.ALL && searchQuery.isBlank()
 
     val filteredThemes = remember(allThemes, selectedCategory, favoriteThemeIds, recentThemeIds, searchQuery) {
@@ -256,52 +264,75 @@ fun ThemeGalleryScreen(
                             }
                         }
                         Text(
-                            text = if (strings.isEnglish) "Theme" else "Theme များ",
+                            text = if (strings.isEnglish) "Themes" else "Theme များ",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF67E8F9),
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
                             onClick = { showSearchBar = !showSearchBar },
                             modifier = Modifier.testTag("theme_search_toggle")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search Themes",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF243452), Color(0xFF172238))))
+                                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "Search Themes",
+                                    tint = Color(0xFF93C5FD),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                         IconButton(
                             onClick = { importThemeLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                             modifier = Modifier.testTag("import_theme_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FolderOpen,
-                                contentDescription = "Import Theme",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Brush.verticalGradient(listOf(Color(0xFF243452), Color(0xFF172238))))
+                                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FolderOpen,
+                                    contentDescription = "Import Theme",
+                                    tint = Color(0xFF93C5FD),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                         Row(
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 36.dp)
+                                .defaultMinSize(minHeight = 38.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                .background(Brush.verticalGradient(listOf(Color(0xFF223352), Color(0xFF162138))))
+                                .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f), CircleShape)
                                 .clickable { showStorageDialog = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
                                 .testTag("theme_storage_button"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Storage,
                                 contentDescription = "Theme Storage",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = Color(0xFF67E8F9),
                                 modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = ThemeStorageSummary.formatBytes(totalStorageUsed),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE0F2FE)
                             )
                         }
                     }
@@ -328,9 +359,9 @@ fun ThemeGalleryScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Clean lightweight category filter chips
+                    // Luminous category filter pills (violet-to-cyan gradient active pill)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -343,20 +374,31 @@ fun ThemeGalleryScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 36.dp)
                                     .clip(CircleShape)
+                                    .background(Color(0xFF070C18))
+                                    .padding(bottom = 2.dp)
+                                    .clip(CircleShape)
                                     .background(
-                                        if (isSel) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                        if (isSel) {
+                                            Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                                        } else {
+                                            Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                                        }
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSel) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                        else Color(0xFF475569).copy(alpha = 0.48f),
+                                        shape = CircleShape
                                     )
                                     .clickable { selectedCategory = cat }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    .padding(horizontal = 15.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = cat.label(strings.isEnglish),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSel) MaterialTheme.colorScheme.onPrimary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isSel) Color.White else Color(0xFFE2ECF9),
                                     maxLines = 1
                                 )
                             }
@@ -462,14 +504,27 @@ fun ThemeGalleryScreen(
                             .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // First tile: Create DIY Theme (+)
+                        // First tile: Create DIY Theme (+) with glowing glass border
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(84.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                                .border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                                .height(88.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF1F2D4D), Color(0xFF162039), Color(0xFF282048))
+                                    )
+                                )
+                                .border(
+                                    width = 1.4.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFF67E8F9).copy(alpha = 0.65f),
+                                            Color(0xFFA855F7).copy(alpha = 0.55f)
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(18.dp)
+                                )
                                 .clickable(onClick = onCreateCustomTheme)
                                 .testTag("create_custom_theme_button"),
                             contentAlignment = Alignment.Center
@@ -481,14 +536,14 @@ fun ThemeGalleryScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Create Theme",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(26.dp)
+                                    tint = Color(0xFF67E8F9),
+                                    modifier = Modifier.size(28.dp)
                                 )
                                 Text(
                                     text = if (strings.isEnglish) "Custom" else "ကိုယ်ပိုင်",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = Color(0xFFE0F2FE)
                                 )
                             }
                         }
@@ -534,26 +589,26 @@ fun ThemeGalleryScreen(
             }
 
             if (showGboardSections) {
-                // 3. Default section (clean 3-column swatches matching Gboard Screenshot 1)
+                // 3. Featured Original 3D Themes 2-column grid (real interactive MiniKeyboardPreview cards!)
                 item {
                     Column(modifier = Modifier.widthIn(max = 760.dp)) {
                         GboardCollapsibleHeader(
-                            title = if (strings.isEnglish) "Default" else "မူရင်း",
+                            title = if (strings.isEnglish) "Original 3D Themes" else "မူရင်း 3D Theme များ",
                             expanded = true,
                             showToggle = false,
                             onToggle = {}
                         )
                     }
                 }
-                items(defaultThemes.chunked(gridColumns), key = { row -> "def_${row.joinToString("_") { it.id }}" }) { rowThemes ->
+                items(featured3dThemes.chunked(2), key = { row -> "f3d_${row.joinToString("_") { it.id }}" }) { rowThemes ->
                     Row(
                         modifier = Modifier
                             .widthIn(max = 760.dp)
                             .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         rowThemes.forEach { theme ->
-                            GboardThemeSwatchCard(
+                            Dark3DThemePreviewCard(
                                 theme = theme,
                                 label = if (strings.isEnglish) theme.name else theme.nameMy,
                                 isSelected = theme.id == activeThemeId,
@@ -561,7 +616,7 @@ fun ThemeGalleryScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        repeat(gridColumns - rowThemes.size) {
+                        if (rowThemes.size == 1) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
@@ -723,16 +778,32 @@ fun ThemeGalleryScreen(
                     .widthIn(max = 540.dp)
                     .padding(horizontal = 12.dp)
                     .shadow(
-                        elevation = 22.dp,
+                        elevation = 24.dp,
                         shape = dialogShape,
-                        ambientColor = Color.Black.copy(alpha = 0.24f),
-                        spotColor = Color(theme.accentColor).copy(alpha = 0.22f)
+                        ambientColor = Color(0xFF38BDF8).copy(alpha = 0.28f),
+                        spotColor = Color.Black.copy(alpha = 0.72f)
                     )
                     .clip(dialogShape)
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(Color(0xFF070C18))
+                    .padding(bottom = 3.5.dp)
+                    .clip(dialogShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xF8223152),
+                                Color(0xF8151F35),
+                                Color(0xF80F172A)
+                            )
+                        )
+                    )
                     .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        width = 1.1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color(0xFF7DD3FC).copy(alpha = 0.52f),
+                                Color(0xFF3B82F6).copy(alpha = 0.18f)
+                            )
+                        ),
                         shape = dialogShape
                     )
                     .padding(horizontal = 14.dp, vertical = 16.dp)
@@ -953,6 +1024,9 @@ fun ThemeGalleryScreen(
     if (showStorageDialog) {
         AlertDialog(
             onDismissRequest = { showStorageDialog = false },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = {
                 Text(
                     text = if (strings.isEnglish) "Theme Cache & Storage" else "Theme Cache နှင့် သိုလှောင်မှု",
@@ -1042,6 +1116,9 @@ fun ThemeGalleryScreen(
     renameTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { renameTarget = null },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text("Theme အမည်ပြောင်းရန်") },
             text = {
                 OutlinedTextField(
@@ -1066,6 +1143,9 @@ fun ThemeGalleryScreen(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text("Theme ဖျက်မည်လား?") },
             text = { Text("\"${target.name}\" ကို အပြီးဖျက်ပါမည်။") },
             confirmButton = {
@@ -1118,6 +1198,82 @@ private fun GboardCollapsibleHeader(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun Dark3DThemePreviewCard(
+    theme: KeyboardTheme,
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(18.dp)
+    val glowBorder = if (isSelected) {
+        Brush.linearGradient(listOf(Color(0xFF67E8F9), Color(0xFF8B5CF6)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xFF3B4D70).copy(alpha = 0.65f), Color(0xFF202C44).copy(alpha = 0.70f)))
+    }
+    Column(
+        modifier = modifier
+            .shadow(
+                elevation = if (isSelected) 14.dp else 8.dp,
+                shape = cardShape,
+                ambientColor = if (isSelected) Color(0xFF38BDF8).copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.45f)
+            )
+            .clip(cardShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF1D2A46), Color(0xFF131B2F))
+                )
+            )
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                brush = glowBorder,
+                shape = cardShape
+            )
+            .clickable(onClick = onClick)
+            .padding(8.dp)
+            .testTag("theme_card_${theme.id}"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            MiniKeyboardPreview(
+                theme = theme,
+                mode = KeyboardMode.MYANMAR,
+                heightDp = 92.dp
+            )
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(22.dp)
+                        .shadow(4.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color(0xFF38BDF8)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Active",
+                        tint = Color(0xFF041C2B),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isSelected) Color(0xFF7DD3FC) else Color(0xFFE2E8F0),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -1187,7 +1343,7 @@ private fun GboardThemeSwatchCard(
                 )
             }
 
-            // Minimal iconic Gboard swatch silhouette: bottom spacebar pill + accent enter circle
+            // Minimal iconic swatch silhouette: bottom spacebar pill + accent enter circle
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1217,9 +1373,14 @@ private fun GboardThemeSwatchCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .size(20.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF2563EB), Color(0xFF0284C7))
+                            )
+                        )
+                        .border(0.9.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1301,8 +1462,7 @@ private fun StoreThemeGridCard(
     applyTagSuffix: String = ""
 ) {
     val tierLabel = if (theme.isPremiumPack) "Premium" else "Free"
-    val tierBg = if (theme.isPremiumPack) MaterialTheme.colorScheme.primaryContainer else StatusSuccess.copy(alpha = 0.14f)
-    val tierColor = if (theme.isPremiumPack) MaterialTheme.colorScheme.primary else StatusSuccess
+    val tierColor = if (theme.isPremiumPack) Color(0xFF7DD3FC) else Color(0xFF86EFAC)
     ProductSurfaceCard(
         onClick = onPreview,
         contentPadding = PaddingValues(10.dp),
@@ -1328,9 +1488,9 @@ private fun StoreThemeGridCard(
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                    .border(0.8.dp, tierColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .background(Color(0xEA0F172A))
+                    .border(0.9.dp, tierColor.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = tierLabel,
@@ -1372,11 +1532,11 @@ private fun StoreThemeGridCard(
                     .defaultMinSize(minHeight = 48.dp)
                     .weight(1f)
                     .clip(CircleShape)
-                    .background(Color(0xFFC7D2FE))
-                    .padding(bottom = 2.5.dp)
+                    .background(Color(0xFF0E1628))
+                    .padding(bottom = 2.dp)
                     .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF5F6FF))))
-                    .border(1.1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF23324F), Color(0xFF162038))))
+                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.42f), CircleShape)
                     .clickable(onClick = onPreview)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
@@ -1385,7 +1545,7 @@ private fun StoreThemeGridCard(
                     text = if (isEnglish) "Preview" else "ကြည့်ရန်",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF4338CA),
+                    color = Color(0xFFE0F2FE),
                     maxLines = 1
                 )
             }

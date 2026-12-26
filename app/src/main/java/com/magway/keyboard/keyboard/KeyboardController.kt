@@ -17,6 +17,7 @@ import com.magway.keyboard.data.ClipboardRepository
 import com.magway.keyboard.engine.BackspaceHandler
 import com.magway.keyboard.engine.CursorController
 import com.magway.keyboard.engine.HangulComposer
+import com.magway.keyboard.engine.MyanmarInputNormalizer
 import com.magway.keyboard.engine.PinyinComposer
 import com.magway.keyboard.engine.RomajiKanaComposer
 import com.magway.keyboard.engine.TranslationResult
@@ -29,20 +30,29 @@ import com.magway.keyboard.settings.KeyboardSettings
 import com.magway.keyboard.settings.SettingsRepository
 import com.magway.keyboard.suggestion.SuggestionEngine
 import android.os.SystemClock
+import android.util.Log
+import com.magway.keyboard.BuildConfig
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 interface InputTarget {
     fun getTextBeforeCursor(maxChars: Int): String
     fun getTextAfterCursor(maxChars: Int): String
     fun commitText(text: String)
     fun deleteSurrounding(beforeLength: Int, afterLength: Int)
+    fun deleteSurrounding(beforeLength: Int, afterLength: Int, knownSelectionActive: Boolean?) =
+        deleteSurrounding(beforeLength, afterLength)
     fun performEnterAction(): Boolean
     fun moveCursorLeft()
     fun moveCursorRight()
@@ -63,25 +73,59 @@ class ImsInputTarget(
     private val ic: InputConnection?
         get() = inputConnectionProvider()
 
+    private inline fun <T> safeIpc(op: String, fallback: T, block: () -> T): T {
+        return try {
+            block()
+        } catch (t: RuntimeException) {
+            if (BuildConfig.DEBUG) {
+                Log.w("MagwayPerf", "ic_err op=$op ex=${t.javaClass.simpleName}")
+            }
+            fallback
+        }
+    }
+
     override fun getTextBeforeCursor(maxChars: Int): String {
-        return ic?.getTextBeforeCursor(maxChars, 0)?.toString().orEmpty()
+        val conn = ic ?: return ""
+        return safeIpc("before", "") {
+            conn.getTextBeforeCursor(maxChars, 0)?.toString().orEmpty()
+        }
     }
 
     override fun getTextAfterCursor(maxChars: Int): String {
-        return ic?.getTextAfterCursor(maxChars, 0)?.toString().orEmpty()
+        val conn = ic ?: return ""
+        return safeIpc("after", "") {
+            conn.getTextAfterCursor(maxChars, 0)?.toString().orEmpty()
+        }
     }
 
     override fun commitText(text: String) {
-        ic?.commitText(text, 1)
+        val conn = ic ?: return
+        safeIpc("commit", Unit) {
+            conn.commitText(text, 1)
+        }
     }
 
     override fun deleteSurrounding(beforeLength: Int, afterLength: Int) {
+        deleteSurrounding(beforeLength, afterLength, knownSelectionActive = null)
+    }
+
+    override fun deleteSurrounding(
+        beforeLength: Int,
+        afterLength: Int,
+        knownSelectionActive: Boolean?
+    ) {
         val conn = ic ?: return
-        val selected = conn.getSelectedText(0)
-        if (!selected.isNullOrEmpty() && beforeLength > 0) {
-            conn.commitText("", 1)
-        } else {
-            conn.deleteSurroundingText(beforeLength, afterLength)
+        safeIpc("delete", Unit) {
+            val hasSelection = when (knownSelectionActive) {
+                true -> true
+                false -> false
+                null -> !conn.getSelectedText(0).isNullOrEmpty()
+            }
+            if (hasSelection && beforeLength > 0) {
+                conn.commitText("", 1)
+            } else {
+                conn.deleteSurroundingText(beforeLength, afterLength)
+            }
         }
     }
 
@@ -91,11 +135,13 @@ class ImsInputTarget(
             block()
             return
         }
-        conn.beginBatchEdit()
+        val begun = safeIpc("beginBatch", false) { conn.beginBatchEdit() }
         try {
             block()
         } finally {
-            conn.endBatchEdit()
+            if (begun) {
+                safeIpc("endBatch", Unit) { conn.endBatchEdit() }
+            }
         }
     }
 
@@ -106,21 +152,25 @@ class ImsInputTarget(
         val isMultiLine = ((info?.inputType ?: 0) and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE) != 0
 
         if (!isMultiLine && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-            if (defaultActionSender()) return true
+            val handled = safeIpc("defaultAction", false) { defaultActionSender() }
+            if (handled) return true
         }
-        conn.commitText("\n", 1)
+        safeIpc("enterCommit", Unit) { conn.commitText("\n", 1) }
         return true
     }
 
-    override fun moveCursorLeft() = CursorController.moveLeft(ic)
-    override fun moveCursorRight() = CursorController.moveRight(ic)
-    override fun selectAll() = CursorController.selectAll(ic)
-    override fun copy() = CursorController.copy(ic)
-    override fun cut() = CursorController.cut(ic)
-    override fun paste() = CursorController.paste(ic)
+    override fun moveCursorLeft() = safeIpc("moveL", Unit) { CursorController.moveLeft(ic) }
+    override fun moveCursorRight() = safeIpc("moveR", Unit) { CursorController.moveRight(ic) }
+    override fun selectAll() = safeIpc("selectAll", Unit) { CursorController.selectAll(ic) }
+    override fun copy() = safeIpc("copy", Unit) { CursorController.copy(ic) }
+    override fun cut() = safeIpc("cut", Unit) { CursorController.cut(ic) }
+    override fun paste() = safeIpc("paste", Unit) { CursorController.paste(ic) }
 
     override fun getSelectedText(): String? {
-        return ic?.getSelectedText(0)?.toString()
+        val conn = ic ?: return null
+        return safeIpc("selected", null) {
+            conn.getSelectedText(0)?.toString()
+        }
     }
 }
 
@@ -169,6 +219,24 @@ class KeyboardController(
     val voiceState: StateFlow<VoiceState> = voiceTypingManager.state
     val voiceCapability: StateFlow<VoiceCapabilityInfo> = voiceTypingManager.capability
 
+    // Lightweight internal Myanmar syllable buffer — eliminates per-keystroke
+    // getTextBeforeCursor() IPC calls that lag on Facebook, Messenger, and Telegram.
+    private val myanmarNormalizer = MyanmarInputNormalizer()
+
+    // Lightweight tail mirror (up to 80 UTF-16 chars) across all languages so
+    // space auto-period, auto-cap, auto-correct, and suggestions avoid blocking IPC.
+    private val recentTextTail = StringBuilder(MAX_TAIL_CHARS)
+    private var isTailSynced: Boolean = false
+
+    // Selection state tracked via onUpdateSelection() to avoid double getSelectedText() IPC
+    // on every backspace tap and 55ms hold repeat.
+    @Volatile
+    private var knownHasSelection: Boolean? = null
+
+    // Non-blocking haptic hook backed by View.performHapticFeedback(KEYBOARD_TAP)
+    // to avoid slow Vibrator service Binder IPC on every keypress.
+    var onKeyboardTapHaptic: (() -> Unit)? = null
+
     private val undoStack = ArrayDeque<EditOperation>()
     private val redoStack = ArrayDeque<EditOperation>()
 
@@ -176,12 +244,33 @@ class KeyboardController(
     // so pendingVisualE ('ေ' + 'န' -> 'နေ') is never prematurely cleared and we avoid redundant IPC.
     @Volatile
     private var lastSelfEditTimeMs: Long = 0L
+
+    // Monotonic guards preventing stale async suggestions/glides from overwriting newer typing or
+    // leaking across app/field switches.
+    private val inputSessionGeneration = AtomicLong(0L)
+    private val suggestionRequestId = AtomicLong(0L)
+    private val glideRequestId = AtomicLong(0L)
+
+    // Incremented whenever the IME hides or switches fields so cached ComposeView cancels hold timers.
+    private val _sessionResetToken = MutableStateFlow(0)
+    val sessionResetToken: StateFlow<Int> = _sessionResetToken.asStateFlow()
+
+    @Volatile
+    private var isInputViewActive: Boolean = true
+
     private var suggestionJob: Job? = null
+    private var glideJob: Job? = null
     private var translateJob: Job? = null
 
     @Volatile
     var latestSettings: KeyboardSettings = KeyboardSettings()
         private set
+
+    private val soundExecutor by lazy {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "magway-key-sound").apply { isDaemon = true }
+        }
+    }
 
     private val audioManager by lazy {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -221,6 +310,11 @@ class KeyboardController(
     }
 
     fun onStartInput(editorInfo: EditorInfo?) {
+        val sessionGen = inputSessionGeneration.incrementAndGet()
+        cancelPendingAsyncWork()
+        isInputViewActive = true
+        _sessionResetToken.update { it + 1 }
+
         val inputType = editorInfo?.inputType ?: 0
         val imeOptions = editorInfo?.imeOptions ?: 0
         val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
@@ -233,10 +327,30 @@ class KeyboardController(
 
         val enterLabel = resolveEnterLabel(imeOptions, inputType)
         val lang = KeyboardLanguage.fromCode(latestSettings.activeLanguage)
-        val shouldAutoCap = !sensitive && !numericOnly && shouldAutoCapitalize(lang.mode)
+
+        knownHasSelection = if (editorInfo != null && editorInfo.initialSelStart >= 0 && editorInfo.initialSelEnd >= 0) {
+            editorInfo.initialSelStart != editorInfo.initialSelEnd
+        } else {
+            null
+        }
 
         undoStack.clear()
         redoStack.clear()
+        myanmarNormalizer.reset()
+        resetTailBuffer()
+
+        // Single bounded read per field activation to seed both buffers & auto-cap check.
+        val initialBefore = if (!sensitive && !numericOnly) {
+            inputTarget.getTextBeforeCursor(MAX_TAIL_CHARS)
+        } else {
+            ""
+        }
+        if (!sensitive && !numericOnly) {
+            seedTailBuffer(initialBefore)
+            myanmarNormalizer.seedFromEditor(initialBefore)
+        }
+        val shouldAutoCap = !sensitive && !numericOnly && shouldAutoCapitalize(lang.mode, initialBefore)
+
         voiceTypingManager.cancel()
         scope.launch(Dispatchers.IO) {
             voiceTypingManager.refreshCapability()
@@ -271,26 +385,101 @@ class KeyboardController(
                 supportsSticker = supportsSticker
             )
         }
-        if (!sensitive) {
+        if (!sensitive && sessionGen == inputSessionGeneration.get()) {
             scope.launch(Dispatchers.IO) {
                 suggestionEngine.refreshPersonalWords()
             }
-            refreshSuggestions()
+            refreshSuggestions(if (isTailSynced) recentTextTail.toString() else null)
+        }
+    }
+
+    fun onWindowShown() {
+        isInputViewActive = true
+        refreshVoiceCapability()
+    }
+
+    fun onWindowHidden() {
+        isInputViewActive = false
+        inputSessionGeneration.incrementAndGet()
+        cancelPendingAsyncWork()
+        _sessionResetToken.update { it + 1 }
+        myanmarNormalizer.reset()
+        resetTailBuffer()
+        knownHasSelection = null
+        voiceTypingManager.cancel()
+        if (_uiState.value.pendingVisualE) {
+            _uiState.update { it.copy(pendingVisualE = false) }
+        }
+    }
+
+    fun onFinishInput() {
+        isInputViewActive = false
+        inputSessionGeneration.incrementAndGet()
+        cancelPendingAsyncWork()
+        _sessionResetToken.update { it + 1 }
+        myanmarNormalizer.reset()
+        resetTailBuffer()
+        undoStack.clear()
+        redoStack.clear()
+        knownHasSelection = null
+        voiceTypingManager.cancel()
+        _uiState.update {
+            if (!it.pendingVisualE && it.suggestions.isEmpty() && !it.canUndo && !it.canRedo) it
+            else it.copy(
+                pendingVisualE = false,
+                suggestions = emptyList(),
+                canUndo = false,
+                canRedo = false
+            )
         }
     }
 
     fun onSelectionUpdated() {
+        onSelectionUpdated(
+            oldSelStart = -1,
+            oldSelEnd = -1,
+            newSelStart = -1,
+            newSelEnd = -1,
+            candidatesStart = -1,
+            candidatesEnd = -1
+        )
+    }
+
+    fun onSelectionUpdated(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        if (newSelStart >= 0 && newSelEnd >= 0) {
+            knownHasSelection = newSelStart != newSelEnd
+        }
         val elapsed = SystemClock.uptimeMillis() - lastSelfEditTimeMs
         // Ignore selection callbacks fired by our own commitText/deleteSurrounding calls.
         if (elapsed in 0..180L) return
+        // User manually moved cursor or switched fields — reset internal buffers.
+        if (oldSelStart == newSelStart && oldSelEnd == newSelEnd && oldSelStart >= 0) return
+        myanmarNormalizer.reset()
+        resetTailBuffer()
+        suggestionJob?.cancel()
+        glideJob?.cancel()
+        suggestionRequestId.incrementAndGet()
+        glideRequestId.incrementAndGet()
         if (_uiState.value.pendingVisualE) {
             _uiState.update { if (it.pendingVisualE) it.copy(pendingVisualE = false) else it }
         }
         refreshSuggestions()
     }
 
-    fun onKeyPressed(key: KeyModel, overrideOutput: String? = null) {
-        triggerFeedback(key.type)
+    fun onKeyPressed(
+        key: KeyModel,
+        overrideOutput: String? = null,
+        skipViewHaptic: Boolean = false
+    ) {
+        val startNanos = if (BuildConfig.DEBUG) SystemClock.elapsedRealtimeNanos() else 0L
+        triggerFeedback(key.type, skipViewHaptic = skipViewHaptic)
 
         when (key.type) {
             KeyType.SHIFT -> handleShift()
@@ -308,6 +497,7 @@ class KeyboardController(
                 } else {
                     key.targetMode ?: _uiState.value.activeLanguage.mode
                 }
+                myanmarNormalizer.reset()
                 _uiState.update {
                     it.copy(
                         mode = target,
@@ -328,6 +518,12 @@ class KeyboardController(
                 commitCharacterInput(text)
             }
         }
+        if (BuildConfig.DEBUG) {
+            val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000L
+            if (elapsedMs >= SLOW_KEY_WARN_MS) {
+                Log.d("MagwayPerf", "slow_key type=${key.type.name} ms=$elapsedMs")
+            }
+        }
     }
 
     fun cycleLanguage(delta: Int = 1) {
@@ -346,6 +542,7 @@ class KeyboardController(
         val enabled = latestSettings.enabledLanguages
         if (enabled.isNotEmpty() && !enabled.contains(lang.code)) return
         triggerFeedback(KeyType.LANGUAGE_SWITCH)
+        myanmarNormalizer.reset()
         val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(lang.mode)
         _uiState.update {
             it.copy(
@@ -366,6 +563,7 @@ class KeyboardController(
 
     fun commitEmoji(emoji: String) {
         triggerFeedback(KeyType.CHARACTER)
+        myanmarNormalizer.recordExternalEdit(0, emoji)
         _uiState.update { it.copy(pendingVisualE = false) }
         applyTextChange(deleteCount = 0, deletedText = "", commitText = emoji)
         scope.launch {
@@ -385,7 +583,9 @@ class KeyboardController(
         triggerFeedback(KeyType.CHARACTER)
 
         val state = _uiState.value
-        val before = inputTarget.getTextBeforeCursor(80)
+        val before = currentTailOrFetch(80)
+        suggestionJob?.cancel()
+        suggestionRequestId.incrementAndGet()
 
         if (state.mode == KeyboardMode.CHINESE_PINYIN) {
             val pinyin = PinyinComposer.extractTrailingPinyin(before)
@@ -405,6 +605,7 @@ class KeyboardController(
         val trailingSpace = if (latestSettings.autoInsertSpaceEnabled) " " else ""
         val commit = "$word$trailingSpace"
         applyTextChange(deleteCount = currentToken.length, deletedText = currentToken, commitText = commit)
+        myanmarNormalizer.recordExternalEdit(currentToken.length, commit)
         val updatedBefore = before.dropLast(currentToken.length.coerceAtMost(before.length)) + commit
         _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList()) }
         if (latestSettings.autoInsertSpaceEnabled && latestSettings.nextWordSuggestionsEnabled) {
@@ -418,14 +619,26 @@ class KeyboardController(
         val isMyanmar = state.mode == KeyboardMode.MYANMAR ||
             state.mode == KeyboardMode.MON ||
             state.mode == KeyboardMode.SHAN
-        val candidates = suggestionEngine.matchGlidePath(
-            pathKeys = pathKeys,
-            isMyanmarScript = isMyanmar,
-            isSensitiveField = false,
-            limit = 5
-        )
-        if (candidates.isNotEmpty()) {
-            _uiState.update { it.copy(suggestions = candidates) }
+        val snapshotPath = pathKeys.toList()
+        val reqId = glideRequestId.incrementAndGet()
+        val sessionGen = inputSessionGeneration.get()
+        glideJob?.cancel()
+        glideJob = scope.launch(Dispatchers.Default) {
+            val candidates = suggestionEngine.matchGlidePath(
+                pathKeys = snapshotPath,
+                isMyanmarScript = isMyanmar,
+                isSensitiveField = false,
+                limit = 5,
+                isCancelled = {
+                    !isActive || reqId != glideRequestId.get() || sessionGen != inputSessionGeneration.get()
+                }
+            )
+            ensureActive()
+            if (reqId != glideRequestId.get() || sessionGen != inputSessionGeneration.get()) return@launch
+            if (_uiState.value.isSensitiveField) return@launch
+            if (candidates.isNotEmpty()) {
+                _uiState.update { it.copy(suggestions = candidates) }
+            }
         }
     }
 
@@ -435,40 +648,56 @@ class KeyboardController(
         val isMyanmar = state.mode == KeyboardMode.MYANMAR ||
             state.mode == KeyboardMode.MON ||
             state.mode == KeyboardMode.SHAN
-        val candidates = suggestionEngine.matchGlidePath(
-            pathKeys = pathKeys,
-            isMyanmarScript = isMyanmar,
-            isSensitiveField = false,
-            limit = 5
-        )
-        val rawWord = candidates.firstOrNull() ?: return
-        val finalWord = when {
-            isMyanmar -> rawWord
-            state.capsLock -> rawWord.uppercase()
-            state.shifted -> rawWord.replaceFirstChar { it.uppercase() }
-            else -> rawWord
-        }
-        triggerFeedback(KeyType.CHARACTER)
-        val before = inputTarget.getTextBeforeCursor(8)
-        val needsLeadingSpace = before.isNotEmpty() &&
-            !before.last().isWhitespace() &&
-            before.last() != '(' &&
-            before.last() != '"' &&
-            before.last() != '\'' &&
-            before.last() != '\n'
-        val leading = if (needsLeadingSpace) " " else ""
-        val trailing = if (latestSettings.autoInsertSpaceEnabled && !isMyanmar) " " else ""
-        val commit = "$leading$finalWord$trailing"
-        applyTextChange(deleteCount = 0, deletedText = "", commitText = commit)
-        _uiState.update {
-            it.copy(
-                pendingVisualE = false,
-                shifted = if (state.capsLock) true else false,
-                suggestions = candidates.drop(1)
-            )
-        }
-        if (trailing.isNotEmpty() && latestSettings.nextWordSuggestionsEnabled) {
-            refreshSuggestions(before + commit)
+        val snapshotPath = pathKeys.toList()
+        val capsLock = state.capsLock
+        val shifted = state.shifted
+        val reqId = glideRequestId.incrementAndGet()
+        val sessionGen = inputSessionGeneration.get()
+        glideJob?.cancel()
+        glideJob = scope.launch {
+            val candidates = withContext(Dispatchers.Default) {
+                suggestionEngine.matchGlidePath(
+                    pathKeys = snapshotPath,
+                    isMyanmarScript = isMyanmar,
+                    isSensitiveField = false,
+                    limit = 5,
+                    isCancelled = {
+                        !isActive || reqId != glideRequestId.get() || sessionGen != inputSessionGeneration.get()
+                    }
+                )
+            }
+            if (reqId != glideRequestId.get() || sessionGen != inputSessionGeneration.get()) return@launch
+            if (!isInputViewActive || _uiState.value.isSensitiveField) return@launch
+            val rawWord = candidates.firstOrNull() ?: return@launch
+            val finalWord = when {
+                isMyanmar -> rawWord
+                capsLock -> rawWord.uppercase()
+                shifted -> rawWord.replaceFirstChar { it.uppercase() }
+                else -> rawWord
+            }
+            triggerFeedback(KeyType.CHARACTER)
+            val before = currentTailOrFetch(8)
+            val needsLeadingSpace = before.isNotEmpty() &&
+                !before.last().isWhitespace() &&
+                before.last() != '(' &&
+                before.last() != '"' &&
+                before.last() != '\'' &&
+                before.last() != '\n'
+            val leading = if (needsLeadingSpace) " " else ""
+            val trailing = if (latestSettings.autoInsertSpaceEnabled && !isMyanmar) " " else ""
+            val commit = "$leading$finalWord$trailing"
+            applyTextChange(deleteCount = 0, deletedText = "", commitText = commit)
+            myanmarNormalizer.recordExternalEdit(0, commit)
+            _uiState.update {
+                it.copy(
+                    pendingVisualE = false,
+                    shifted = capsLock,
+                    suggestions = candidates.drop(1)
+                )
+            }
+            if (trailing.isNotEmpty() && latestSettings.nextWordSuggestionsEnabled) {
+                refreshSuggestions(before + commit)
+            }
         }
     }
 
@@ -592,8 +821,10 @@ class KeyboardController(
         val selected = if (replaceSelection) inputTarget.getSelectedText() else null
         if (!selected.isNullOrEmpty()) {
             applyTextChange(deleteCount = 1, deletedText = selected, commitText = clean)
+            myanmarNormalizer.reset()
         } else {
             applyTextChange(deleteCount = 0, deletedText = "", commitText = clean)
+            myanmarNormalizer.recordExternalEdit(0, clean)
         }
         _uiState.update {
             it.copy(
@@ -633,6 +864,7 @@ class KeyboardController(
             !clean.startsWith(".")
         val finalCommit = if (needsLeadingSpace) " $clean" else clean
         applyTextChange(deleteCount = 0, deletedText = "", commitText = finalCommit)
+        myanmarNormalizer.recordExternalEdit(0, finalCommit)
         voiceTypingManager.resetToIdle()
         _uiState.update { it.copy(activePanel = ActivePanel.KEYS, pendingVisualE = false) }
         refreshSuggestions()
@@ -656,18 +888,23 @@ class KeyboardController(
         if (_uiState.value.isSensitiveField || undoStack.isEmpty()) return
         triggerFeedback(KeyType.MODE_SWITCH)
         val op = undoStack.removeLast()
-        if (op.insertedText.isNotEmpty()) {
-            val before = inputTarget.getTextBeforeCursor(op.insertedText.length + 4)
-            if (before.endsWith(op.insertedText)) {
-                inputTarget.deleteSurrounding(op.insertedText.length, 0)
-            } else {
-                inputTarget.deleteSurrounding(op.insertedText.length.coerceAtMost(before.length), 0)
+        lastSelfEditTimeMs = SystemClock.uptimeMillis()
+        inputTarget.runBatch {
+            if (op.insertedText.isNotEmpty()) {
+                val before = inputTarget.getTextBeforeCursor(op.insertedText.length + 4)
+                if (before.endsWith(op.insertedText)) {
+                    inputTarget.deleteSurrounding(op.insertedText.length, 0)
+                } else {
+                    inputTarget.deleteSurrounding(op.insertedText.length.coerceAtMost(before.length), 0)
+                }
+            }
+            if (op.deletedText.isNotEmpty()) {
+                inputTarget.commitText(op.deletedText)
             }
         }
-        if (op.deletedText.isNotEmpty()) {
-            inputTarget.commitText(op.deletedText)
-        }
         redoStack.addLast(op)
+        myanmarNormalizer.reset()
+        resetTailBuffer()
         syncUndoRedoFlags()
         refreshSuggestions()
     }
@@ -676,14 +913,23 @@ class KeyboardController(
         if (_uiState.value.isSensitiveField || redoStack.isEmpty()) return
         triggerFeedback(KeyType.MODE_SWITCH)
         val op = redoStack.removeLast()
-        if (op.deletedText.isNotEmpty()) {
-            val before = inputTarget.getTextBeforeCursor(op.deletedText.length + 4)
-            inputTarget.deleteSurrounding(op.deletedText.length.coerceAtMost(before.length), 0)
-        }
-        if (op.insertedText.isNotEmpty()) {
-            inputTarget.commitText(op.insertedText)
+        lastSelfEditTimeMs = SystemClock.uptimeMillis()
+        inputTarget.runBatch {
+            if (op.deletedText.isNotEmpty()) {
+                val before = inputTarget.getTextBeforeCursor(op.deletedText.length + 4)
+                inputTarget.deleteSurrounding(
+                    op.deletedText.length.coerceAtMost(before.length),
+                    0,
+                    knownSelectionActive = knownHasSelection
+                )
+            }
+            if (op.insertedText.isNotEmpty()) {
+                inputTarget.commitText(op.insertedText)
+            }
         }
         undoStack.addLast(op)
+        myanmarNormalizer.reset()
+        resetTailBuffer()
         syncUndoRedoFlags()
         refreshSuggestions()
     }
@@ -695,18 +941,23 @@ class KeyboardController(
 
     fun onCursorLeft() {
         triggerFeedback(KeyType.MODE_SWITCH)
+        myanmarNormalizer.reset()
+        resetTailBuffer()
         _uiState.update { it.copy(pendingVisualE = false) }
         inputTarget.moveCursorLeft()
     }
 
     fun onCursorRight() {
         triggerFeedback(KeyType.MODE_SWITCH)
+        myanmarNormalizer.reset()
+        resetTailBuffer()
         _uiState.update { it.copy(pendingVisualE = false) }
         inputTarget.moveCursorRight()
     }
 
     fun onSelectAll() {
         triggerFeedback(KeyType.MODE_SWITCH)
+        knownHasSelection = true
         inputTarget.selectAll()
     }
 
@@ -746,6 +997,7 @@ class KeyboardController(
         val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
         if (!clipText.isNullOrEmpty()) {
             applyTextChange(deleteCount = 0, deletedText = "", commitText = clipText)
+            myanmarNormalizer.recordExternalEdit(0, clipText)
             scope.launch {
                 clipboardRepository.saveClip(
                     text = clipText,
@@ -754,6 +1006,7 @@ class KeyboardController(
                 )
             }
         } else {
+            myanmarNormalizer.reset()
             inputTarget.paste()
         }
     }
@@ -761,6 +1014,7 @@ class KeyboardController(
     fun pasteClipboardItem(text: String) {
         triggerFeedback(KeyType.CHARACTER)
         applyTextChange(deleteCount = 0, deletedText = "", commitText = text)
+        myanmarNormalizer.recordExternalEdit(0, text)
         _uiState.update { it.copy(activePanel = ActivePanel.KEYS, pendingVisualE = false) }
     }
 
@@ -778,19 +1032,15 @@ class KeyboardController(
     }
 
     fun handleBackspaceRepeat() {
-        handleBackspace(playSound = false)
+        if (!isInputViewActive) return
+        handleBackspace(playSound = false, skipViewHaptic = true)
     }
 
     fun handleDeleteWordBackward() {
+        if (!isInputViewActive) return
         triggerFeedback(KeyType.BACKSPACE)
-        val selected = inputTarget.getSelectedText()
-        if (!selected.isNullOrEmpty()) {
-            applyTextChange(deleteCount = 1, deletedText = selected, commitText = "")
-            _uiState.update { it.copy(pendingVisualE = false) }
-            refreshSuggestions()
-            return
-        }
-        val before = inputTarget.getTextBeforeCursor(64)
+        if (deleteActiveSelectionIfPresent()) return
+        val before = currentTailOrFetch(64)
         if (before.isEmpty()) return
         var idx = before.length
         // Skip trailing spaces first
@@ -802,26 +1052,47 @@ class KeyboardController(
         val deleteCount = (before.length - idx).coerceAtLeast(1)
         val removed = before.takeLast(deleteCount)
         applyTextChange(deleteCount = deleteCount, deletedText = removed, commitText = "")
+        myanmarNormalizer.recordBackspace(deleteCount)
         val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(_uiState.value.mode)
         _uiState.update { it.copy(pendingVisualE = false, shifted = if (autoCap) true else it.shifted) }
-        refreshSuggestions()
+        refreshSuggestions(if (isTailSynced) recentTextTail.toString() else null)
     }
 
     fun destroy() {
-        suggestionJob?.cancel()
-        translateJob?.cancel()
+        isInputViewActive = false
+        inputSessionGeneration.incrementAndGet()
+        cancelPendingAsyncWork()
         voiceTypingManager.destroy()
+        runCatching { soundExecutor.shutdownNow() }
+    }
+
+    private fun cancelPendingAsyncWork() {
+        suggestionJob?.cancel()
+        glideJob?.cancel()
+        translateJob?.cancel()
+        suggestionRequestId.incrementAndGet()
+        glideRequestId.incrementAndGet()
     }
 
     private fun applyTextChange(deleteCount: Int, deletedText: String, commitText: String) {
         lastSelfEditTimeMs = SystemClock.uptimeMillis()
+        val hasSelectionHint = knownHasSelection
         inputTarget.runBatch {
             if (deleteCount > 0) {
-                inputTarget.deleteSurrounding(deleteCount, 0)
+                inputTarget.deleteSurrounding(deleteCount, 0, knownSelectionActive = hasSelectionHint)
             }
             if (commitText.isNotEmpty()) {
                 inputTarget.commitText(commitText)
             }
+        }
+        if (knownHasSelection == true) {
+            knownHasSelection = false
+            resetTailBuffer()
+            if (commitText.isNotEmpty()) {
+                seedTailBuffer(commitText)
+            }
+        } else {
+            applyToTailBuffer(deleteCount, commitText)
         }
         if (!_uiState.value.isSensitiveField && (deleteCount > 0 || commitText.isNotEmpty())) {
             if (undoStack.size >= 40) undoStack.removeFirst()
@@ -868,24 +1139,67 @@ class KeyboardController(
         }
     }
 
-    private fun handleBackspace(playSound: Boolean = true) {
-        if (playSound) triggerFeedback(KeyType.BACKSPACE)
+    private fun deleteActiveSelectionIfPresent(): Boolean {
+        val selState = knownHasSelection
+        if (selState == false) return false
         val selected = inputTarget.getSelectedText()
         if (!selected.isNullOrEmpty()) {
+            knownHasSelection = true
             applyTextChange(deleteCount = 1, deletedText = selected, commitText = "")
+            myanmarNormalizer.reset()
+            resetTailBuffer()
             _uiState.update { it.copy(pendingVisualE = false) }
             refreshSuggestions()
-            return
+            return true
+        }
+        knownHasSelection = false
+        return false
+    }
+
+    private fun handleBackspace(playSound: Boolean = true, skipViewHaptic: Boolean = false) {
+        if (playSound && !skipViewHaptic) triggerFeedback(KeyType.BACKSPACE)
+        if (deleteActiveSelectionIfPresent()) return
+
+        val mode = _uiState.value.mode
+        val isMyanmarMode = mode == KeyboardMode.MYANMAR ||
+            mode == KeyboardMode.MON ||
+            mode == KeyboardMode.SHAN
+
+        // Fast zero-IPC path for Myanmar typing when internal syllable buffer has tracked content.
+        if (isMyanmarMode && myanmarNormalizer.isSynced) {
+            val buffered = myanmarNormalizer.snapshot()
+            if (buffered.isNotEmpty()) {
+                val deleteLen = myanmarNormalizer.computeBackspaceDeleteLength(buffered)
+                if (deleteLen > 0) {
+                    val removed = buffered.takeLast(deleteLen.coerceAtMost(buffered.length))
+                    myanmarNormalizer.recordBackspace(deleteLen)
+                    applyTextChange(deleteCount = deleteLen, deletedText = removed, commitText = "")
+                }
+                val newPendingE = myanmarNormalizer.pendingVisualE
+                _uiState.update {
+                    if (it.pendingVisualE == newPendingE) it
+                    else it.copy(pendingVisualE = newPendingE)
+                }
+                refreshSuggestions(myanmarNormalizer.snapshot())
+                return
+            }
         }
 
-        val before = inputTarget.getTextBeforeCursor(32)
+        val before = if (!isMyanmarMode && isTailSynced && recentTextTail.isNotEmpty()) {
+            recentTextTail.toString()
+        } else {
+            inputTarget.getTextBeforeCursor(32).also {
+                if (it.isNotEmpty() || !isTailSynced) seedTailBuffer(it)
+            }
+        }
         if (before.isEmpty()) {
-            val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(_uiState.value.mode)
+            myanmarNormalizer.reset()
+            val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(mode, "")
             _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList(), shifted = autoCap) }
             return
         }
 
-        if (_uiState.value.mode == KeyboardMode.KOREAN) {
+        if (mode == KeyboardMode.KOREAN) {
             val hangulBackspace = HangulComposer.backspace(before)
             if (hangulBackspace != null) {
                 val removed = if (hangulBackspace.deleteBeforeCursor > 0) {
@@ -900,14 +1214,27 @@ class KeyboardController(
             }
         }
 
-        val deleteLen = BackspaceHandler.computeDeleteLength(before)
+        val deleteLen = if (isMyanmarMode) {
+            myanmarNormalizer.seedFromEditor(before)
+            val len = myanmarNormalizer.computeBackspaceDeleteLength(before)
+            myanmarNormalizer.recordBackspace(len)
+            len
+        } else {
+            BackspaceHandler.computeDeleteLength(before)
+        }
         if (deleteLen > 0) {
             val removed = before.takeLast(deleteLen.coerceAtMost(before.length))
             applyTextChange(deleteCount = deleteLen, deletedText = removed, commitText = "")
         }
-        val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(_uiState.value.mode)
-        _uiState.update { it.copy(pendingVisualE = false, shifted = if (autoCap) true else it.shifted) }
-        refreshSuggestions()
+        val tailAfter = if (isTailSynced) recentTextTail.toString() else ""
+        val autoCap = !_uiState.value.isSensitiveField && shouldAutoCapitalize(mode, tailAfter)
+        _uiState.update {
+            it.copy(
+                pendingVisualE = if (isMyanmarMode) myanmarNormalizer.pendingVisualE else false,
+                shifted = if (autoCap) true else it.shifted
+            )
+        }
+        refreshSuggestions(if (isMyanmarMode) myanmarNormalizer.snapshot() else if (isTailSynced) tailAfter else null)
     }
 
     private fun handleSpace() {
@@ -920,7 +1247,7 @@ class KeyboardController(
         }
 
         if (isLatinAutoPeriodLanguage(state.mode) && latestSettings.doubleSpacePeriodEnabled) {
-            val before = inputTarget.getTextBeforeCursor(4)
+            val before = currentTailOrFetch(4)
             if (before.length >= 2 && before.endsWith(" ") && before[before.length - 2].isLetterOrDigit()) {
                 applyTextChange(deleteCount = 1, deletedText = " ", commitText = ". ")
                 val autoCap = !state.isSensitiveField && latestSettings.autoCapitalizationEnabled
@@ -933,20 +1260,22 @@ class KeyboardController(
             !state.isSensitiveField &&
             state.mode == KeyboardMode.MYANMAR
         ) {
-            val before = inputTarget.getTextBeforeCursor(80)
+            val before = currentTailOrFetch(80)
             val token = suggestionEngine.extractCurrentToken(before)
             val corrected = suggestionEngine.autoCorrectWord(token, isSensitiveField = false)
             if (corrected != null && token.isNotEmpty()) {
                 applyTextChange(deleteCount = token.length, deletedText = token, commitText = "$corrected ")
+                myanmarNormalizer.recordExternalEdit(token.length, "$corrected ")
                 _uiState.update { it.copy(suggestions = emptyList()) }
                 return
             }
         }
 
         applyTextChange(deleteCount = 0, deletedText = "", commitText = " ")
+        myanmarNormalizer.recordExternalEdit(0, " ")
         _uiState.update { it.copy(suggestions = emptyList()) }
         if (latestSettings.suggestionsEnabled && latestSettings.nextWordSuggestionsEnabled && !state.isSensitiveField) {
-            val before = inputTarget.getTextBeforeCursor(40)
+            val before = currentTailOrFetch(40)
             refreshSuggestions(if (before.endsWith(" ")) before else "$before ")
         }
     }
@@ -954,7 +1283,9 @@ class KeyboardController(
     private fun handleEnter() {
         val state = _uiState.value
         inputTarget.performEnterAction()
-        val autoCap = !state.isSensitiveField && shouldAutoCapitalize(state.mode)
+        myanmarNormalizer.reset()
+        resetTailBuffer()
+        val autoCap = !state.isSensitiveField && shouldAutoCapitalize(state.mode, "\n")
         _uiState.update { it.copy(pendingVisualE = false, suggestions = emptyList(), shifted = autoCap) }
     }
 
@@ -963,31 +1294,31 @@ class KeyboardController(
         var cachedBefore: String? = null
         when (state.mode) {
             KeyboardMode.MYANMAR, KeyboardMode.MON, KeyboardMode.SHAN -> {
-                val before = inputTarget.getTextBeforeCursor(32)
-                val result = UnicodeComposer.compose(
-                    textBeforeCursor = before,
-                    input = rawInput,
-                    pendingVisualE = state.pendingVisualE
-                )
-                val deleted = if (result.deleteBeforeCursor > 0) {
-                    before.takeLast(result.deleteBeforeCursor.coerceAtMost(before.length))
+                // Seed buffer ONCE after cursor jumps/field switches; fast consecutive taps
+                // perform zero getTextBeforeCursor() Binder IPC calls.
+                if (!myanmarNormalizer.isSynced) {
+                    myanmarNormalizer.seedFromEditor(inputTarget.getTextBeforeCursor(16))
+                }
+                val beforeSnapshot = myanmarNormalizer.snapshot()
+                val cmd = myanmarNormalizer.processInput(rawInput)
+                val deleted = if (cmd.deleteBeforeCursor > 0) {
+                    beforeSnapshot.takeLast(cmd.deleteBeforeCursor.coerceAtMost(beforeSnapshot.length))
                 } else ""
                 applyTextChange(
-                    deleteCount = result.deleteBeforeCursor,
+                    deleteCount = cmd.deleteBeforeCursor,
                     deletedText = deleted,
-                    commitText = result.commitText
+                    commitText = cmd.commitText
                 )
-                val keepLen = (before.length - result.deleteBeforeCursor).coerceAtLeast(0)
-                cachedBefore = before.substring(0, keepLen) + result.commitText
-                if (state.pendingVisualE != result.pendingVisualE || state.shifted) {
+                cachedBefore = if (isTailSynced) recentTextTail.toString() else myanmarNormalizer.snapshot()
+                if (state.pendingVisualE != cmd.pendingVisualE || state.shifted) {
                     _uiState.update {
-                        if (it.pendingVisualE == result.pendingVisualE && !it.shifted) it
-                        else it.copy(pendingVisualE = result.pendingVisualE, shifted = false)
+                        if (it.pendingVisualE == cmd.pendingVisualE && !it.shifted) it
+                        else it.copy(pendingVisualE = cmd.pendingVisualE, shifted = false)
                     }
                 }
             }
             KeyboardMode.KOREAN -> {
-                val before = inputTarget.getTextBeforeCursor(4)
+                val before = currentTailOrFetch(4)
                 val jamo = rawInput.firstOrNull()
                 if (jamo != null && (HangulComposer.isConsonant(jamo) || HangulComposer.isVowel(jamo))) {
                     val result = HangulComposer.compose(before, jamo)
@@ -1005,7 +1336,7 @@ class KeyboardController(
                 if (state.shifted) _uiState.update { it.copy(shifted = false) }
             }
             KeyboardMode.JAPANESE -> {
-                val before = inputTarget.getTextBeforeCursor(6)
+                val before = currentTailOrFetch(6)
                 val result = RomajiKanaComposer.compose(
                     textBeforeCursor = before,
                     char = rawInput,
@@ -1022,6 +1353,9 @@ class KeyboardController(
             }
             else -> {
                 applyTextChange(deleteCount = 0, deletedText = "", commitText = rawInput)
+                if (isTailSynced) {
+                    cachedBefore = recentTextTail.toString()
+                }
                 if (isShiftCapsLockSupported(state.mode)) {
                     val autoCapAfterPunct = !state.isSensitiveField &&
                         latestSettings.autoCapitalizationEnabled &&
@@ -1044,12 +1378,13 @@ class KeyboardController(
         val settings = latestSettings
         if (state.isSensitiveField) {
             suggestionJob?.cancel()
+            suggestionRequestId.incrementAndGet()
             if (state.suggestions.isNotEmpty()) _uiState.update { it.copy(suggestions = emptyList()) }
             return
         }
 
         if (state.mode == KeyboardMode.CHINESE_PINYIN) {
-            val before = cachedBeforeCursor ?: inputTarget.getTextBeforeCursor(16)
+            val before = cachedBeforeCursor ?: currentTailOrFetch(16)
             val pinyin = PinyinComposer.extractTrailingPinyin(before)
             val candidates = PinyinComposer.candidates(pinyin, limit = 8)
             _uiState.update { it.copy(suggestions = candidates) }
@@ -1058,11 +1393,12 @@ class KeyboardController(
 
         if (!settings.suggestionsEnabled) {
             suggestionJob?.cancel()
+            suggestionRequestId.incrementAndGet()
             if (state.suggestions.isNotEmpty()) _uiState.update { it.copy(suggestions = emptyList()) }
             return
         }
 
-        val before = cachedBeforeCursor ?: inputTarget.getTextBeforeCursor(64)
+        val before = cachedBeforeCursor ?: currentTailOrFetch(64)
         val mode = state.mode
         val suggestionLang = settings.suggestionLanguage
         val spellCheck = settings.spellCheckingEnabled
@@ -1070,8 +1406,11 @@ class KeyboardController(
         val emojiEnabled = settings.emojiSuggestionsEnabled
         val skinTone = settings.defaultEmojiSkinTone
 
+        val reqId = suggestionRequestId.incrementAndGet()
+        val sessionGen = inputSessionGeneration.get()
         suggestionJob?.cancel()
         suggestionJob = scope.launch(Dispatchers.Default) {
+            val startNanos = if (BuildConfig.DEBUG) SystemClock.elapsedRealtimeNanos() else 0L
             val token = suggestionEngine.extractCurrentToken(before)
 
             val wordMatches = when {
@@ -1095,6 +1434,9 @@ class KeyboardController(
                 else -> emptyList()
             }
 
+            ensureActive()
+            if (reqId != suggestionRequestId.get() || sessionGen != inputSessionGeneration.get()) return@launch
+
             val emojiMatches = if (emojiEnabled && token.length >= 2 &&
                 (mode == KeyboardMode.MYANMAR || isLatinAutoPeriodLanguage(mode))
             ) {
@@ -1103,10 +1445,70 @@ class KeyboardController(
                 emptyList()
             }
 
+            ensureActive()
+            if (reqId != suggestionRequestId.get() || sessionGen != inputSessionGeneration.get()) return@launch
+            if (_uiState.value.isSensitiveField) return@launch
+
             val combined = (wordMatches + emojiMatches).distinct().take(6)
-            _uiState.update { current ->
-                if (current.suggestions == combined) current else current.copy(suggestions = combined)
+            if (BuildConfig.DEBUG) {
+                val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000L
+                if (elapsedMs >= SLOW_SUGGEST_WARN_MS) {
+                    Log.d("MagwayPerf", "slow_suggest ms=$elapsedMs count=${combined.size}")
+                }
             }
+            _uiState.update { current ->
+                if (reqId != suggestionRequestId.get() || sessionGen != inputSessionGeneration.get() || current.isSensitiveField) {
+                    current
+                } else if (current.suggestions == combined) {
+                    current
+                } else {
+                    current.copy(suggestions = combined)
+                }
+            }
+        }
+    }
+
+    private fun currentTailOrFetch(maxChars: Int): String {
+        if (isTailSynced) {
+            val len = recentTextTail.length
+            return if (len <= maxChars) recentTextTail.toString() else recentTextTail.substring(len - maxChars, len)
+        }
+        val fetched = inputTarget.getTextBeforeCursor(maxChars.coerceAtLeast(MAX_TAIL_CHARS))
+        seedTailBuffer(fetched)
+        return if (fetched.length <= maxChars) fetched else fetched.takeLast(maxChars)
+    }
+
+    private fun resetTailBuffer() {
+        recentTextTail.setLength(0)
+        isTailSynced = false
+    }
+
+    private fun seedTailBuffer(text: String) {
+        recentTextTail.setLength(0)
+        val start = (text.length - MAX_TAIL_CHARS).coerceAtLeast(0)
+        recentTextTail.append(text, start, text.length)
+        isTailSynced = true
+    }
+
+    private fun applyToTailBuffer(deleteCount: Int, commitText: String) {
+        if (!isTailSynced) return
+        if (deleteCount > 0) {
+            if (deleteCount >= recentTextTail.length) {
+                // We may have deleted past what our tail cache knows — mark unsynced only if non-empty commit follows
+                recentTextTail.setLength(0)
+                if (commitText.isEmpty()) {
+                    isTailSynced = false
+                    return
+                }
+            } else {
+                recentTextTail.delete(recentTextTail.length - deleteCount, recentTextTail.length)
+            }
+        }
+        if (commitText.isNotEmpty()) {
+            recentTextTail.append(commitText)
+        }
+        if (recentTextTail.length > MAX_TAIL_CHARS) {
+            recentTextTail.delete(0, recentTextTail.length - MAX_TAIL_CHARS)
         }
     }
 
@@ -1122,10 +1524,10 @@ class KeyboardController(
             mode == KeyboardMode.GERMAN ||
             mode == KeyboardMode.PORTUGUESE
 
-    private fun shouldAutoCapitalize(mode: KeyboardMode): Boolean {
+    private fun shouldAutoCapitalize(mode: KeyboardMode, knownBefore: String? = null): Boolean {
         if (!latestSettings.autoCapitalizationEnabled) return false
         if (!isShiftCapsLockSupported(mode)) return false
-        val before = inputTarget.getTextBeforeCursor(4)
+        val before = knownBefore ?: currentTailOrFetch(4)
         return before.isEmpty() ||
             before.endsWith("\n") ||
             before.endsWith(". ") ||
@@ -1139,7 +1541,7 @@ class KeyboardController(
         return first >= 0x2600
     }
 
-    private fun triggerFeedback(type: KeyType) {
+    private fun triggerFeedback(type: KeyType, skipViewHaptic: Boolean = false) {
         val settings = latestSettings
         if (settings.soundEnabled) {
             val fx = when (type) {
@@ -1148,9 +1550,20 @@ class KeyboardController(
                 KeyType.ENTER -> AudioManager.FX_KEYPRESS_RETURN
                 else -> AudioManager.FX_KEYPRESS_STANDARD
             }
-            runCatching { audioManager?.playSoundEffect(fx, settings.soundVolume.coerceIn(0.1f, 1.0f)) }
+            val volume = settings.soundVolume.coerceIn(0.1f, 1.0f)
+            runCatching {
+                soundExecutor.execute {
+                    runCatching { audioManager?.playSoundEffect(fx, volume) }
+                }
+            }
         }
-        if (settings.vibrationEnabled) {
+        if (settings.vibrationEnabled && !skipViewHaptic) {
+            val viewHaptic = onKeyboardTapHaptic
+            if (viewHaptic != null) {
+                // Fast, non-blocking platform haptic (no Vibrator Binder IPC stall on keypress)
+                runCatching { viewHaptic() }
+                return
+            }
             val vib = vibrator ?: return
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1188,5 +1601,11 @@ class KeyboardController(
             EditorInfo.IME_ACTION_DONE -> "ပြီး"
             else -> "↵"
         }
+    }
+
+    companion object {
+        private const val MAX_TAIL_CHARS = 80
+        private const val SLOW_KEY_WARN_MS = 12L
+        private const val SLOW_SUGGEST_WARN_MS = 16L
     }
 }

@@ -61,136 +61,121 @@ object KeyboardLayout {
     }
 
     private fun myanmarUnshiftedRows(showLangSwitch: Boolean): List<List<KeyModel>> {
+        // Exact 4-row Gboard Myanmar (Unicode) Normal Layer
         val row1 = listOf(
-            KeyModel("ဈ", output = "ဈ", hintLabel = "1", longPressOptions = listOf("၁", "1", "ၐ")),
-            KeyModel("ဝ", output = "ဝ", hintLabel = "2", longPressOptions = listOf("၂", "2")),
-            KeyModel("ဋ", output = "ဋ", hintLabel = "3", longPressOptions = listOf("၃", "3", "ဋ္ဌ")),
-            KeyModel("ုံ", output = "ုံ", hintLabel = "4", longPressOptions = listOf("၄", "4", "ံ့")),
-            KeyModel("ော", output = "ော", hintLabel = "5", longPressOptions = listOf("၅", "5", "ော်", "ေါ")),
-            KeyModel("ဪ", output = "ဪ", hintLabel = "6", longPressOptions = listOf("၆", "6", "ဩ")),
-            KeyModel("ရ", output = "ရ", hintLabel = "7", longPressOptions = listOf("၇", "7", "ၒ", "ၓ")),
-            KeyModel("ဂ", output = "ဂ", hintLabel = "8", longPressOptions = listOf("၈", "8", "ဃ")),
-            KeyModel("ဟ", output = "ဟ", hintLabel = "9", longPressOptions = listOf("၉", "9", "ှ")),
-            KeyModel("၏", output = "၏", hintLabel = "0", longPressOptions = listOf("၀", "0"))
-        )
-
-        val row2 = listOf(
             KeyModel("ဆ", longPressOptions = listOf("ဈ", "ၐ")),
-            KeyModel("တ", longPressOptions = listOf("ဋ", "ဒ")),
+            KeyModel("တ", longPressOptions = listOf("ထ", "ဒ", "ဓ", "ဏ")),
             KeyModel("န", longPressOptions = listOf("ဏ", "ဉ")),
             KeyModel("မ", longPressOptions = listOf("ံ")),
             KeyModel("အ", longPressOptions = listOf("ဣ", "ဤ", "ဥ", "ဦ", "ဧ", "ဩ", "ဪ")),
-            KeyModel("ပ", longPressOptions = listOf("ဗ", "ဖ")),
-            KeyModel("က", longPressOptions = listOf("ခ", "ဂ")),
+            KeyModel("ပ", longPressOptions = listOf("ဖ", "ဗ")),
+            KeyModel("က", longPressOptions = listOf("ခ", "ဂ", "ဃ", "င")),
             KeyModel("င", longPressOptions = listOf("င်္")),
-            KeyModel("သ", longPressOptions = listOf("ဿ", "ၑ")),
-            KeyModel("စ", longPressOptions = listOf("ဇ", "ဈ"))
+            KeyModel("သ", longPressOptions = listOf("ဿ")),
+            KeyModel("စ", longPressOptions = listOf("ဆ", "ဇ", "ဈ")),
+            KeyModel("ဟ", longPressOptions = listOf("ှ", "၏"))
         )
 
-        val row3 = listOf(
-            KeyModel("ေ", longPressOptions = listOf("ဲ", "ဧ")),
+        val row2 = listOf(
+            KeyModel("ေ", longPressOptions = listOf("ဲ", "ံ", "့")),
             KeyModel("ျ", longPressOptions = listOf("ျွ", "ျှ")),
-            KeyModel("ိ", longPressOptions = listOf("ီ", "ို", "ဣ")),
+            KeyModel("ိ", longPressOptions = listOf("ီ", "ို")),
             KeyModel("်", longPressOptions = listOf("္", "့်", "င်္")),
             KeyModel("ါ", longPressOptions = listOf("ာ", "ါ်")),
             KeyModel("့", longPressOptions = listOf("ံ", "ံ့")),
             KeyModel("ြ", longPressOptions = listOf("ြွ", "ြှ")),
             KeyModel("ု", longPressOptions = listOf("ူ", "ဥ")),
             KeyModel("ူ", longPressOptions = listOf("ု", "ဦ")),
-            KeyModel("း", longPressOptions = listOf("။", "၊"))
+            KeyModel("း", longPressOptions = listOf("။", "၊")),
+            KeyModel("ဒ", longPressOptions = listOf("ဓ", "ဋ", "ဍ"))
         )
 
-        val row4 = listOf(
-            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.45f),
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.5f),
             KeyModel("ဖ", longPressOptions = listOf("ဗ")),
             KeyModel("ထ", longPressOptions = listOf("ဌ", "ဓ", "ဎ")),
             KeyModel("ခ", longPressOptions = listOf("ဃ")),
-            KeyModel("လ", longPressOptions = listOf("ဠ", "ၔ", "ၕ")),
+            KeyModel("လ", longPressOptions = listOf("ဠ")),
             KeyModel("ဘ", longPressOptions = listOf("ဗ")),
             KeyModel("ည", longPressOptions = listOf("ဉ")),
-            KeyModel("ာ", longPressOptions = listOf("ါ", "ော်", "ဩ")),
-            KeyModel("ယ", longPressOptions = listOf("ျ")),
-            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.45f)
+            KeyModel("ာ", longPressOptions = listOf("ါ", "ံ")),
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.5f)
         )
 
-        val row5 = buildBottomRow(
-            modeSwitchLabel = "?၁၂၃",
+        val row4 = buildBottomRow(
+            modeSwitchLabel = "?123",
             targetMode = KeyboardMode.SYMBOLS_1,
             spaceLabel = "မြန်မာ",
-            commaChar = "၊",
-            commaAlts = listOf(",", "၍", "၌"),
-            periodChar = "။",
-            periodAlts = listOf(".", "?", "!", "၏"),
-            showLangSwitch = showLangSwitch
+            commaChar = ",",
+            commaAlts = listOf("၊", ";", ":"),
+            periodChar = ".",
+            periodAlts = listOf("။", "?", "!", "၏"),
+            showLangSwitch = showLangSwitch,
+            commaBeforeGlobe = true
         )
-        return listOf(row1, row2, row3, row4, row5)
+        return listOf(row1, row2, row3, row4)
     }
 
     private fun myanmarShiftedRows(showLangSwitch: Boolean): List<List<KeyModel>> {
+        // Exact 4-row Gboard Myanmar (Unicode) Shift Layer
         val row1 = listOf(
-            KeyModel("၁", output = "၁", hintLabel = "1", longPressOptions = listOf("1")),
-            KeyModel("၂", output = "၂", hintLabel = "2", longPressOptions = listOf("2")),
-            KeyModel("၃", output = "၃", hintLabel = "3", longPressOptions = listOf("3")),
-            KeyModel("၄", output = "၄", hintLabel = "4", longPressOptions = listOf("4")),
-            KeyModel("၅", output = "၅", hintLabel = "5", longPressOptions = listOf("5")),
-            KeyModel("၆", output = "၆", hintLabel = "6", longPressOptions = listOf("6")),
-            KeyModel("၇", output = "၇", hintLabel = "7", longPressOptions = listOf("7")),
-            KeyModel("၈", output = "၈", hintLabel = "8", longPressOptions = listOf("8")),
-            KeyModel("၉", output = "၉", hintLabel = "9", longPressOptions = listOf("9")),
-            KeyModel("၀", output = "၀", hintLabel = "0", longPressOptions = listOf("0"))
-        )
-        val row2 = listOf(
-            KeyModel("ဍ", longPressOptions = listOf("ဎ")),
-            KeyModel("ဏ္ဍ", output = "ဏ္ဍ", longPressOptions = listOf("ဏ")),
+            KeyModel("ဈ", longPressOptions = listOf("ဇ", "ဆ")),
+            KeyModel("ဝ", longPressOptions = listOf("၀")),
             KeyModel("ဣ", longPressOptions = listOf("ဤ")),
-            KeyModel("၎င်း", output = "၎င်း", longPressOptions = listOf("၎")),
+            KeyModel("၎", longPressOptions = listOf("၎င်း", "၄")),
             KeyModel("ဤ", longPressOptions = listOf("ဣ")),
             KeyModel("၌", longPressOptions = listOf("၎")),
             KeyModel("ဥ", longPressOptions = listOf("ဦ")),
             KeyModel("၍", longPressOptions = listOf("၏")),
-            KeyModel("ဿ", longPressOptions = listOf("သ", "ၑ")),
-            KeyModel("ဏ", longPressOptions = listOf("န"))
+            KeyModel("ဿ", longPressOptions = listOf("သ")),
+            KeyModel("ဏ", longPressOptions = listOf("န", "ဏ္ဍ")),
+            KeyModel("ဧ", longPressOptions = listOf("ဩ", "ဪ"))
         )
-        val row3 = listOf(
+
+        val row2 = listOf(
             KeyModel("ဗ", longPressOptions = listOf("ဘ")),
             KeyModel("ှ", longPressOptions = listOf("ျှ", "ြှ", "ွှ")),
             KeyModel("ီ", longPressOptions = listOf("ိ")),
-            KeyModel("္", longPressOptions = listOf("င်္")),
+            KeyModel("္", longPressOptions = listOf("င်္", "်")),
             KeyModel("ွ", longPressOptions = listOf("ွှ")),
             KeyModel("ံ", longPressOptions = listOf("ံ့")),
             KeyModel("ဲ", longPressOptions = listOf("ေ")),
             KeyModel("ဒ", longPressOptions = listOf("ဓ")),
             KeyModel("ဓ", longPressOptions = listOf("ဒ")),
-            KeyModel("ဋ္ဌ", output = "ဋ္ဌ", longPressOptions = listOf("ဋ", "ဌ", "ဂ", "ဩ"))
+            KeyModel("ဂ", longPressOptions = listOf("ဃ")),
+            KeyModel("ဋ", longPressOptions = listOf("ဋ္ဌ", "ဌ"))
         )
-        val row4 = listOf(
-            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.55f),
+
+        val row3 = listOf(
+            KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.5f),
             KeyModel("ဇ", longPressOptions = listOf("ဈ")),
-            KeyModel("ဌ", longPressOptions = listOf("ဋ")),
+            KeyModel("ဌ", longPressOptions = listOf("ဋ", "ဋ္ဌ")),
             KeyModel("ဃ", longPressOptions = listOf("ဂ")),
             KeyModel("ဠ", longPressOptions = listOf("လ")),
+            KeyModel("ယ", longPressOptions = listOf("ျ")),
             KeyModel("ဉ", longPressOptions = listOf("ည")),
             KeyModel("ဦ", longPressOptions = listOf("ဥ")),
-            KeyModel("ဧ", longPressOptions = listOf("ဩ", "ဪ")),
-            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.55f)
+            KeyModel("Del", output = "", type = KeyType.BACKSPACE, weight = 1.5f)
         )
-        val row5 = buildBottomRow(
-            modeSwitchLabel = "?၁၂၃",
+
+        val row4 = buildBottomRow(
+            modeSwitchLabel = "?123",
             targetMode = KeyboardMode.SYMBOLS_1,
             spaceLabel = "မြန်မာ",
-            commaChar = "၊",
-            commaAlts = listOf(",", "၎", "၌"),
-            periodChar = "။",
-            periodAlts = listOf(".", "?", "!", "၏"),
-            showLangSwitch = showLangSwitch
+            commaChar = ",",
+            commaAlts = listOf("၊", "၎", "၌"),
+            periodChar = ".",
+            periodAlts = listOf("။", "?", "!", "၏"),
+            showLangSwitch = showLangSwitch,
+            commaBeforeGlobe = true
         )
-        return listOf(row1, row2, row3, row4, row5)
+        return listOf(row1, row2, row3, row4)
     }
 
     private fun monUnshiftedRows(showLangSwitch: Boolean): List<List<KeyModel>> {
         val base = myanmarUnshiftedRows(showLangSwitch)
-        val row1 = base[1] + KeyModel("ၚ", longPressOptions = listOf("ဟ"))
-        val row2 = base[2]
+        val row1 = base[0] + KeyModel("ၚ", longPressOptions = listOf("ဟ"))
+        val row2 = base[1]
         val row3 = listOf(
             KeyModel("Shift", output = "", type = KeyType.SHIFT, weight = 1.3f),
             KeyModel("ၜ"), KeyModel("ၝ"), KeyModel("ၞ"), KeyModel("ၟ"),
@@ -204,7 +189,7 @@ object KeyboardLayout {
     private fun monShiftedRows(showLangSwitch: Boolean): List<List<KeyModel>> {
         val base = myanmarShiftedRows(showLangSwitch)
         val row4 = buildBottomRow("?၁၂၃", KeyboardMode.SYMBOLS_1, "မွန် (Mon Unicode)", "၊", listOf(","), "။", listOf("."), showLangSwitch)
-        return listOf(base[1], base[2], base[3], row4)
+        return listOf(base[0], base[1], base[2], row4)
     }
 
     private fun shanUnshiftedRows(showLangSwitch: Boolean): List<List<KeyModel>> {
@@ -717,18 +702,26 @@ object KeyboardLayout {
         commaAlts: List<String>,
         periodChar: String,
         periodAlts: List<String>,
-        showLangSwitch: Boolean
+        showLangSwitch: Boolean,
+        commaBeforeGlobe: Boolean = false
     ): List<KeyModel> {
         val keys = mutableListOf(
             KeyModel(modeSwitchLabel, output = "", type = KeyType.MODE_SWITCH, weight = 1.35f, targetMode = targetMode)
         )
-        if (showLangSwitch) {
-            keys.add(KeyModel("Lang", output = "", type = KeyType.LANGUAGE_SWITCH, weight = 1.05f))
+        if (commaBeforeGlobe) {
+            keys.add(KeyModel(commaChar, output = commaChar, weight = 0.9f, longPressOptions = commaAlts))
+            if (showLangSwitch) {
+                keys.add(KeyModel("Lang", output = "", type = KeyType.LANGUAGE_SWITCH, weight = 1.0f))
+            }
+        } else {
+            if (showLangSwitch) {
+                keys.add(KeyModel("Lang", output = "", type = KeyType.LANGUAGE_SWITCH, weight = 1.05f))
+            }
+            keys.add(KeyModel(commaChar, output = commaChar, weight = 0.9f, longPressOptions = commaAlts))
         }
-        keys.add(KeyModel(commaChar, output = commaChar, weight = 0.9f, longPressOptions = commaAlts))
-        keys.add(KeyModel(spaceLabel, output = " ", type = KeyType.SPACE, weight = if (showLangSwitch) 3.8f else 4.8f))
+        keys.add(KeyModel(spaceLabel, output = " ", type = KeyType.SPACE, weight = if (showLangSwitch) 4.1f else 5.1f))
         keys.add(KeyModel(periodChar, output = periodChar, weight = 0.9f, longPressOptions = periodAlts))
-        keys.add(KeyModel("Enter", output = "\n", type = KeyType.ENTER, weight = 1.45f))
+        keys.add(KeyModel("Enter", output = "\n", type = KeyType.ENTER, weight = 1.5f))
         return keys
     }
 }

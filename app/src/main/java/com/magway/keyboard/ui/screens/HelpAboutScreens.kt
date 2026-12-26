@@ -201,6 +201,9 @@ fun AboutScreen(
     if (showRateDialog) {
         AlertDialog(
             onDismissRequest = { showRateDialog = false },
+            containerColor = androidx.compose.ui.graphics.Color(0xFF162038),
+            titleContentColor = androidx.compose.ui.graphics.Color(0xFFF8FAFF),
+            textContentColor = androidx.compose.ui.graphics.Color(0xFFD5E2F5),
             title = { Text("Rate MAGWAY KEYBOARD", fontWeight = FontWeight.Bold) },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -240,6 +243,9 @@ fun AboutScreen(
     if (showContactDialog) {
         AlertDialog(
             onDismissRequest = { showContactDialog = false },
+            containerColor = androidx.compose.ui.graphics.Color(0xFF162038),
+            titleContentColor = androidx.compose.ui.graphics.Color(0xFFF8FAFF),
+            textContentColor = androidx.compose.ui.graphics.Color(0xFFD5E2F5),
             title = { Text("Contact Magway Keyboard", fontWeight = FontWeight.Bold) },
             text = {
                 Text(

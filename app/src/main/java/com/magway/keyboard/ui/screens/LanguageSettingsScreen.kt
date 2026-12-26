@@ -2,6 +2,7 @@ package com.magway.keyboard.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -442,9 +443,14 @@ private fun LayoutOptionRow(
         )
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(BadgeBlue),
+                .size(width = 38.dp, height = 30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))
+                    )
+                )
+                .border(0.9.dp, Color.White.copy(alpha = 0.36f), RoundedCornerShape(9.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (useKeyboardIcon) {

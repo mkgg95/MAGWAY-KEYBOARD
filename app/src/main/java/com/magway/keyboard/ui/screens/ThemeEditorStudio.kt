@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -599,6 +600,9 @@ fun AdvancedThemeEditorStudio(
     if (showSaveAsDialog) {
         AlertDialog(
             onDismissRequest = { showSaveAsDialog = false },
+            containerColor = Color(0xFF162038),
+            titleContentColor = Color(0xFFF8FAFF),
+            textContentColor = Color(0xFFD5E2F5),
             title = { Text(if (isEn) "Save As New Theme" else "Theme အသစ်အဖြစ် သိမ်းရန်") },
             text = {
                 OutlinedTextField(
@@ -1353,10 +1357,20 @@ private fun StudioMiniChip(
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
+            .background(Color(0xFF070C18))
+            .padding(bottom = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (selected) {
+                    Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                }
+            )
             .border(
                 1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                if (selected) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                else Color(0xFF475569).copy(alpha = 0.48f),
                 RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)
@@ -1367,7 +1381,7 @@ private fun StudioMiniChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected) Color.White else Color(0xFFC2D1EA),
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
@@ -1376,7 +1390,7 @@ private fun StudioMiniChip(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) Color.White else Color(0xFFE2ECF9),
             fontFamily = NotoMyanmarFontFamily,
             maxLines = 1
         )

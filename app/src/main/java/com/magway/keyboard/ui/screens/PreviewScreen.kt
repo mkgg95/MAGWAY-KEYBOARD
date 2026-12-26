@@ -82,7 +82,13 @@ import com.magway.keyboard.ui.components.MagwaySlider
 import com.magway.keyboard.ui.components.ProductSurfaceCard
 import com.magway.keyboard.ui.theme.StatusSuccess
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
+
+private fun formatCurrentTimeLabel(): String =
+    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
 
 private data class ChatBubbleMessage(
     val id: Int,
@@ -174,7 +180,7 @@ fun KeyboardPreviewScreen(
                         ChatBubbleMessage(
                             id = messages.size + 1,
                             text = trimmed,
-                            time = "Now",
+                            time = formatCurrentTimeLabel(),
                             isOutgoing = true
                         )
                     )
@@ -253,7 +259,7 @@ fun KeyboardPreviewScreen(
                 ChatBubbleMessage(
                     id = messages.size + 1,
                     text = text,
-                    time = "Now",
+                    time = formatCurrentTimeLabel(),
                     isOutgoing = true
                 )
             )
@@ -264,12 +270,12 @@ fun KeyboardPreviewScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
-        // Top Chat Playground Header
+        // Top Chat Playground Header (Dark frosted glass matching sample screenshot)
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 2.dp
+            color = Color(0xD910182B),
+            shadowElevation = 6.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -381,7 +387,22 @@ fun KeyboardPreviewScreen(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 36.dp)
                                 .clip(CircleShape)
-                                .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
+                                .background(Color(0xFF070C18))
+                                .padding(bottom = 2.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) {
+                                        Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                                    }
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                    else Color(0xFF475569).copy(alpha = 0.48f),
+                                    shape = CircleShape
+                                )
                                 .clickable { previewController.selectLanguage(lang) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -390,7 +411,7 @@ fun KeyboardPreviewScreen(
                                 text = "${lang.flag} ${lang.nativeName}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) Color.White else Color(0xFFE2ECF9)
                             )
                         }
                     }
@@ -407,20 +428,21 @@ fun KeyboardPreviewScreen(
                     ) {
                         Text(
                             text = if (strings.isEnglish) "Height" else "ကီးဘုတ်အမြင့်",
-                            style = MaterialTheme.typography.labelMedium
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
-                                .border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), CircleShape)
+                                .background(Color(0xFF1A3658))
+                                .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.45f), CircleShape)
                                 .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "${settings.keyboardHeightDp.roundToInt()} dp",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = Color(0xFFBAE6FD)
                             )
                         }
                     }
@@ -542,15 +564,19 @@ fun KeyboardPreviewScreen(
                         Box(
                             modifier = Modifier
                                 .widthIn(max = 260.dp)
-                                .shadow(2.dp, RoundedCornerShape(20.dp))
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.4f))
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF334361), Color(0xFF23304A))
+                                    )
+                                )
+                                .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.25f), RoundedCornerShape(22.dp))
+                                .padding(horizontal = 16.dp, vertical = 11.dp)
                         ) {
                             Text(
                                 text = msg.text,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = Color(0xFFF4F7FF),
                                 style = MaterialTheme.typography.bodyLarge
                             )
                         }
@@ -577,10 +603,14 @@ fun KeyboardPreviewScreen(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
-                    .shadow(2.dp, CircleShape)
+                    .shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f))
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF23314D), Color(0xFF172136))
+                        )
+                    )
+                    .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.30f), CircleShape)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -640,16 +670,17 @@ fun KeyboardPreviewScreen(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .shadow(4.dp, CircleShape)
+                        .shadow(10.dp, CircleShape, ambientColor = Color(0xFF3B82F6).copy(alpha = 0.55f))
                         .clip(CircleShape)
                         .background(
-                            Brush.verticalGradient(
+                            Brush.linearGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.secondary,
-                                    MaterialTheme.colorScheme.primary
+                                    Color(0xFF60A5FA),
+                                    Color(0xFF2563EB)
                                 )
                             )
-                        ),
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

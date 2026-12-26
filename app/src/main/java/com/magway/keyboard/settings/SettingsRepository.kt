@@ -120,7 +120,7 @@ data class ThemeStudioExtras(
 data class KeyboardSettings(
     val appUiLanguage: String = "my", // "my" or "en"
     val onboardingCompleted: Boolean = false,
-    val selectedThemeId: String = "minimal_white",
+    val selectedThemeId: String = "premium_dark",
     val favoriteThemeIds: List<String> = emptyList(),
     val recentThemeIds: List<String> = emptyList(),
     // Appearance & Size
@@ -130,14 +130,14 @@ data class KeyboardSettings(
     val keyboardFontStyle: String = "NOTO", // "NOTO", "NOTO_SERIF", "PADAUK", "CUSTOM"
     val customFontPath: String? = null,
     val customFontName: String? = null,
-    val keyCornerRadiusDp: Float = 12f,
-    val keySpacingDp: Float = 4.5f,
-    val secondaryLabelSizeSp: Float = 9.5f,
+    val keyCornerRadiusDp: Float = 9f,
+    val keySpacingDp: Float = 4.2f,
+    val secondaryLabelSizeSp: Float = 8.0f,
     // Typing Behavior & Suggestions
     val numberRowEnabled: Boolean = false,
     val keyPopupEnabled: Boolean = true,
-    val secondaryLabelsEnabled: Boolean = false,
-    val longPressDurationMs: Int = 360,
+    val secondaryLabelsEnabled: Boolean = true,
+    val longPressDurationMs: Int = 280,
     val autoCapitalizationEnabled: Boolean = true,
     val doubleSpacePeriodEnabled: Boolean = true,
     val autoInsertSpaceEnabled: Boolean = true,
@@ -179,10 +179,10 @@ data class KeyboardSettings(
     val oneHandedMode: String = "OFF", // "OFF", "LEFT", "RIGHT"
     // LED lighting & 3D embossed keycap legends
     val ledMode: String = "AURORA_FLOW",
-    val ledIntensity: Float = 0.72f,
+    val ledIntensity: Float = 0.78f,
     val ledSpeed: Float = 1.0f,
     val embossedTextEnabled: Boolean = true,
-    val embossedTextDepth: Float = 0.85f,
+    val embossedTextDepth: Float = 0.90f,
     // Accessibility & Performance
     val highContrastMode: Boolean = false,
     val reducedMotion: Boolean = false,
@@ -191,10 +191,10 @@ data class KeyboardSettings(
     companion object {
         val ALL_TOOLBAR_ITEMS = listOf(
             "EMOJI", "GIF", "STICKER", "CLIPBOARD", "LANGUAGES",
-            "THEMES", "VOICE", "TRANSLATE", "SETTINGS", "MORE", "CURSOR"
+            "THEMES", "VOICE", "TRANSLATE", "SETTINGS", "MORE", "CURSOR", "COLLAPSE"
         )
         val DEFAULT_TOOLBAR_ITEMS = listOf(
-            "EMOJI", "CLIPBOARD", "VOICE", "LANGUAGES", "THEMES", "MORE", "SETTINGS"
+            "MORE", "CLIPBOARD", "EMOJI", "VOICE", "THEMES", "SETTINGS", "COLLAPSE"
         )
     }
 }
@@ -303,7 +303,7 @@ class SettingsRepository(private val context: Context) {
         KeyboardSettings(
             appUiLanguage = prefs[Keys.APP_UI_LANGUAGE]?.takeIf { it == "my" || it == "en" } ?: "my",
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            selectedThemeId = prefs[Keys.SELECTED_THEME_ID] ?: "minimal_white",
+            selectedThemeId = prefs[Keys.SELECTED_THEME_ID] ?: "premium_dark",
             favoriteThemeIds = favThemesRaw.split(",").map { it.trim() }.filter { it.isNotBlank() },
             recentThemeIds = recentThemesRaw.split(",").map { it.trim() }.filter { it.isNotBlank() },
             keyboardHeightDp = prefs[Keys.KEYBOARD_HEIGHT_DP] ?: 258f,

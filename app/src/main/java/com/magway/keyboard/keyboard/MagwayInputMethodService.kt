@@ -1,10 +1,12 @@
 package com.magway.keyboard.keyboard
 
 import android.inputmethodservice.InputMethodService
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -53,6 +55,8 @@ class MagwayInputMethodService :
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private lateinit var controller: KeyboardController
+    // Cache the inflated keyboard ComposeView so re-opening the IME avoids full inflation jank.
+    private var cachedInputView: ComposeView? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -77,9 +81,19 @@ class MagwayInputMethodService :
 
     override fun onCreateInputView(): View {
         attachTreeOwnersToWindowDecor()
+        // Reuse cached view if already created for this service lifecycle
+        cachedInputView?.let { existing ->
+            controller.onKeyboardTapHaptic = {
+                existing.performHapticFeedback(
+                    HapticFeedbackConstants.KEYBOARD_TAP,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+                )
+            }
+            return existing
+        }
         val app = application as MagwayKeyboardApp
 
-        return ComposeView(this).apply {
+        val composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@MagwayInputMethodService)
             setViewTreeViewModelStoreOwner(this@MagwayInputMethodService)
             setViewTreeSavedStateRegistryOwner(this@MagwayInputMethodService)
@@ -92,12 +106,22 @@ class MagwayInputMethodService :
                 val settings by app.settingsRepository.settingsFlow.collectAsState(
                     initial = KeyboardSettings()
                 )
-                val clipboardEntries by app.clipboardRepository.recentEntriesFlow.collectAsState(
-                    initial = emptyList()
-                )
                 val uiState by controller.uiState.collectAsState()
+                val sessionResetToken by controller.sessionResetToken.collectAsState()
                 val voiceState by controller.voiceState.collectAsState(initial = VoiceState.Idle)
                 val voiceCapability by controller.voiceCapability.collectAsState(initial = VoiceCapabilityInfo())
+                // Only subscribe to clipboard DB emissions while the clipboard panel is open
+                val clipboardEntries = if (uiState.activePanel == ActivePanel.CLIPBOARD) {
+                    val entries by app.clipboardRepository.recentEntriesFlow.collectAsState(initial = emptyList())
+                    entries
+                } else {
+                    emptyList()
+                }
+                val onKeyPressedFromGrid = remember {
+                    { key: KeyModel, override: String? ->
+                        controller.onKeyPressed(key, override, skipViewHaptic = true)
+                    }
+                }
 
                 MagwayKeyboardView(
                     theme = activeTheme,
@@ -106,7 +130,7 @@ class MagwayInputMethodService :
                     clipboardEntries = clipboardEntries,
                     voiceState = voiceState,
                     voiceCapability = voiceCapability,
-                    onKeyPressed = controller::onKeyPressed,
+                    onKeyPressed = onKeyPressedFromGrid,
                     onBackspaceRepeat = controller::handleBackspaceRepeat,
                     onDeleteWordBackward = controller::handleDeleteWordBackward,
                     onSuggestionClick = controller::commitSuggestion,
@@ -124,17 +148,17 @@ class MagwayInputMethodService :
                     onUndo = controller::undoLastEdit,
                     onRedo = controller::redoLastEdit,
                     onPasteClipboardItem = controller::pasteClipboardItem,
-                    onDeleteClipboardItem = { id ->
-                        serviceScope.launch { app.clipboardRepository.deleteEntry(id) }
+                    onDeleteClipboardItem = remember {
+                        { id: Int -> serviceScope.launch { app.clipboardRepository.deleteEntry(id) } }
                     },
-                    onTogglePinClipboardItem = { id, pinned ->
-                        serviceScope.launch { app.clipboardRepository.togglePinned(id, pinned) }
+                    onTogglePinClipboardItem = remember {
+                        { id: Int, pinned: Boolean -> serviceScope.launch { app.clipboardRepository.togglePinned(id, pinned) } }
                     },
-                    onClearClipboard = {
-                        serviceScope.launch { app.clipboardRepository.clearAll() }
+                    onClearClipboard = remember {
+                        { serviceScope.launch { app.clipboardRepository.clearAll() } }
                     },
-                    onEnableClipboard = {
-                        serviceScope.launch { app.settingsRepository.setClipboardHistoryEnabled(true) }
+                    onEnableClipboard = remember {
+                        { serviceScope.launch { app.settingsRepository.setClipboardHistoryEnabled(true) } }
                     },
                     onToggleMyanmarDigits = controller::toggleMyanmarDigits,
                     onSpaceLongPress = controller::showInputMethodPicker,
@@ -143,30 +167,40 @@ class MagwayInputMethodService :
                     onCancelVoice = controller::cancelVoiceTyping,
                     onInsertVoiceText = controller::insertVoiceText,
                     onSelectVoiceLanguage = controller::setVoiceLanguage,
-                    onRequestMicPermission = { controller.openAppScreen("request_mic") },
-                    onOpenThemes = { controller.openAppScreen("themes") },
-                    onOpenSettings = { controller.openAppScreen("settings") },
-                    onSetOneHandedMode = { mode ->
-                        serviceScope.launch { app.settingsRepository.setOneHandedMode(mode) }
+                    onRequestMicPermission = remember { { controller.openAppScreen("request_mic") } },
+                    onOpenThemes = remember { { controller.openAppScreen("themes") } },
+                    onOpenSettings = remember { { controller.openAppScreen("settings") } },
+                    onSetOneHandedMode = remember {
+                        { mode: String -> serviceScope.launch { app.settingsRepository.setOneHandedMode(mode) } }
                     },
                     onTranslateSourceChange = controller::setTranslateSourceLang,
                     onTranslateTargetChange = controller::setTranslateTargetLang,
                     onSwapTranslateLanguages = controller::swapTranslateLanguages,
                     onTranslateInputChange = controller::setTranslateInput,
-                    onPullTextForTranslate = { controller.pullTextForTranslate(autoRunIfNonEmpty = true) },
-                    onRunTranslate = { controller.runTranslate() },
-                    onInsertTranslatedText = { controller.insertTranslatedText(it) },
+                    onPullTextForTranslate = remember { { controller.pullTextForTranslate(autoRunIfNonEmpty = true) } },
+                    onRunTranslate = remember { { controller.runTranslate() } },
+                    onInsertTranslatedText = remember { { text: String -> controller.insertTranslatedText(text) } },
                     onGlidePreview = controller::previewGlidePath,
                     onCommitGlide = controller::commitGlidePath,
-                    onAdjustHeight = { h ->
-                        serviceScope.launch { app.settingsRepository.setKeyboardHeightDp(h) }
+                    onAdjustHeight = remember {
+                        { h: Float -> serviceScope.launch { app.settingsRepository.setKeyboardHeightDp(h) } }
                     },
-                    onSelectLedMode = { modeId ->
-                        serviceScope.launch { app.settingsRepository.setLedMode(modeId) }
-                    }
+                    onSelectLedMode = remember {
+                        { modeId: String -> serviceScope.launch { app.settingsRepository.setLedMode(modeId) } }
+                    },
+                    onCollapseKeyboard = remember { { requestHideSelf(0) } },
+                    sessionResetToken = sessionResetToken
                 )
             }
         }
+        controller.onKeyboardTapHaptic = {
+            composeView.performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP,
+                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+            )
+        }
+        cachedInputView = composeView
+        return composeView
     }
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
@@ -190,21 +224,31 @@ class MagwayInputMethodService :
         attachTreeOwnersToWindowDecor()
         safeMoveLifecycleToResumed()
         if (::controller.isInitialized) {
-            controller.refreshVoiceCapability()
+            controller.onWindowShown()
         }
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        if (::controller.isInitialized) {
+            controller.onWindowHidden()
+        }
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        if (::controller.isInitialized) {
+            controller.onFinishInput()
         }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         if (::controller.isInitialized) {
-            controller.cancelVoiceTyping()
+            controller.onWindowHidden()
         }
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -227,8 +271,15 @@ class MagwayInputMethodService :
             candidatesStart,
             candidatesEnd
         )
-        if (::controller.isInitialized && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
-            controller.onSelectionUpdated()
+        if (::controller.isInitialized) {
+            controller.onSelectionUpdated(
+                oldSelStart = oldSelStart,
+                oldSelEnd = oldSelEnd,
+                newSelStart = newSelStart,
+                newSelEnd = newSelEnd,
+                candidatesStart = candidatesStart,
+                candidatesEnd = candidatesEnd
+            )
         }
     }
 
@@ -239,8 +290,10 @@ class MagwayInputMethodService :
     override fun onDestroy() {
         super.onDestroy()
         if (::controller.isInitialized) {
+            controller.onKeyboardTapHaptic = null
             controller.destroy()
         }
+        cachedInputView = null
         if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         }

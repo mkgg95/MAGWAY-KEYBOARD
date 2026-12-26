@@ -153,37 +153,37 @@ fun WelcomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Elevated brand header with crisp geometric Outfit + Noto Sans Myanmar
+            // Elevated brand header matching sample dark glassmorphic RGB screenshot
             item {
                 Row(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 2.dp),
+                        .padding(top = 4.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text(
                             text = if (strings.isEnglish) "MAGWAY KEYBOARD" else "မကွေးကီးဘုတ်",
                             style = MaterialTheme.typography.headlineSmall,
                             fontFamily = if (strings.isEnglish) OutfitFontFamily else LocalKeyboardFontFamily.current,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = Color(0xFF67E8F9)
                         )
                         Text(
-                            text = if (strings.isEnglish) "3D Embossed · RGB LED Studio" else "ဖောင်းကြွ 3D · RGB LED ကီးဘုတ်",
+                            text = if (strings.isEnglish) "3D Embossed • RGB LED Keyboard" else "3D ဖောင်းကြွ • RGB LED ကီးဘုတ်",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color(0xFFA5B4FC)
                         )
                     }
                     StatusBadge(
@@ -211,14 +211,14 @@ fun WelcomeScreen(
                 }
             }
 
-            // Practical keyboard status card
+            // Practical real-time keyboard status card with glowing pill indicators
             item {
                 Column(modifier = Modifier.widthIn(max = 560.dp)) {
                     ProductSurfaceCard(contentPadding = PaddingValues(16.dp)) {
                         StatusCheckRow(
                             label = if (strings.isEnglish) "Android Keyboard" else "ကီးဘုတ် ဖွင့်လှစ်မှု",
                             value = if (imeStatus.isEnabledInSettings) "Enabled" else "Off",
-                            ok = imeStatus.isEnabledInSettings
+                            tone = if (imeStatus.isEnabledInSettings) StatusTone.SUCCESS else StatusTone.WARNING
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 10.dp),
@@ -227,7 +227,7 @@ fun WelcomeScreen(
                         StatusCheckRow(
                             label = if (strings.isEnglish) "Default Keyboard" else "Default အဖြစ် ရွေးချယ်မှု",
                             value = if (imeStatus.isSelectedAsDefault) "Active" else "Not Selected",
-                            ok = imeStatus.isSelectedAsDefault
+                            tone = if (imeStatus.isSelectedAsDefault) StatusTone.SUCCESS else StatusTone.WARNING
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 10.dp),
@@ -236,7 +236,7 @@ fun WelcomeScreen(
                         StatusCheckRow(
                             label = if (strings.isEnglish) "Typing Languages" else "ရွေးထားသော ဘာသာစကား",
                             value = activeLanguageNames.ifBlank { activeLang.nativeName },
-                            ok = true
+                            tone = StatusTone.NEUTRAL
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Primary3DButton(
@@ -249,7 +249,7 @@ fun WelcomeScreen(
                             Text(
                                 text = if (isReady) strings.testKeyboardBtn else strings.activateNowBtn,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
@@ -258,38 +258,49 @@ fun WelcomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Secondary3DButton(
-                                onClick = {
-                                    if (imeStatus.isEnabledInSettings) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (imeStatus.isEnabledInSettings && !imeStatus.isSelectedAsDefault) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Secondary3DButton(
+                                    onClick = {
                                         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                                         imm?.showInputMethodPicker()
-                                    } else {
-                                        onStartActivation()
-                                    }
-                                },
-                                height = 44.dp,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (imeStatus.isEnabledInSettings) strings.switchKeyboardBtn else strings.guideBtn,
-                                    maxLines = 1
-                                )
+                                    },
+                                    height = 44.dp,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(strings.switchKeyboardBtn, maxLines = 1)
+                                }
+                                Secondary3DButton(
+                                    onClick = onOpenHelp,
+                                    height = 44.dp,
+                                    modifier = Modifier.testTag("home_help_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = strings.titleHelp, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(if (strings.isEnglish) "Help" else "အကူအညီ", maxLines = 1)
+                                }
                             }
+                        } else {
                             Secondary3DButton(
                                 onClick = onOpenHelp,
-                                height = 44.dp,
-                                modifier = Modifier.testTag("home_help_button")
+                                height = 46.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_help_button")
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = strings.titleHelp, modifier = Modifier.size(17.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (strings.isEnglish) "Help" else "အကူအညီ")
+                                Icon(Icons.AutoMirrored.Rounded.HelpOutline, contentDescription = strings.titleHelp, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (strings.isEnglish) "Help & Setup Guide" else "အကူအညီနှင့် လမ်းညွှန်",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -418,12 +429,12 @@ private fun LiveLedKeyboardShowcaseCard(
             listOf("တ", "ထ", "ဒ", "န", "ပ", "ဖ", "မ")
         )
     }
-    val keyFace = Color(activeTheme.keyColor).copy(alpha = activeTheme.keyOpacity.coerceIn(0.75f, 1f))
-    val keyText = Color(activeTheme.keyTextColor)
-    val keyIsLight = keyFace.luminance() > 0.52f
-    val bevelColor = remember(keyFace, activeTheme.shadowIntensity) {
-        computeKeycapBevelColor(faceColor = keyFace, shadowIntensity = activeTheme.shadowIntensity.coerceAtLeast(0.55f))
-    }
+    // Hero stage always uses dark 3D glass bevelled keys for crisp RGB LED rim luminescence
+    val keyFace = Color(0xFF334768)
+    val keyBottomFace = Color(0xFF1E2D47)
+    val keyText = Color(0xFFF8FBFF)
+    val keyIsLight = false
+    val bevelColor = Color(0xFF0E1628)
 
     ProductSurfaceCard(contentPadding = PaddingValues(12.dp)) {
         // Live mini 3D + LED keycap stage
@@ -475,15 +486,12 @@ private fun LiveLedKeyboardShowcaseCard(
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(
-                                                keyFace.copy(alpha = (keyFace.alpha + 0.1f).coerceAtMost(1f)),
-                                                Color(activeTheme.keySecondaryColor).copy(alpha = keyFace.alpha)
-                                            )
+                                            listOf(keyFace, keyBottomFace)
                                         )
                                     )
                                     .border(
-                                        width = 0.8.dp,
-                                        color = if (keyIsLight) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
+                                        width = 0.9.dp,
+                                        color = Color(0xFF7DD3FC).copy(alpha = 0.35f),
                                         shape = RoundedCornerShape(9.dp)
                                     ),
                                 contentAlignment = Alignment.Center
@@ -499,8 +507,8 @@ private fun LiveLedKeyboardShowcaseCard(
                                     Canvas(modifier = Modifier.matchParentSize()) {
                                         val live = computeLedColorAt(ledMode, phaseProvider(), xNorm, yNorm, accent)
                                         drawRoundRect(
-                                            color = live.copy(alpha = (0.58f * settings.ledIntensity).coerceIn(0f, 0.9f)),
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.0f),
+                                            color = live.copy(alpha = (0.85f * settings.ledIntensity).coerceIn(0f, 0.98f)),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.2f),
                                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f, 16f)
                                         )
                                     }
@@ -687,10 +695,10 @@ private fun LiveLedKeyboardShowcaseCard(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = if (isEnglish) "Customize LED & Font" else "LED & Font ပြင်ဆင်",
+                text = if (isEnglish) "LED & Font Settings >" else "LED & Font ပြင်ဆင်ရန် >",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = Color(0xFF67E8F9),
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onOpenAppearance)
@@ -732,6 +740,9 @@ private fun VoiceQuickTestDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color(0xFF162038),
+        titleContentColor = Color(0xFFF8FAFF),
+        textContentColor = Color(0xFFD5E2F5),
         title = {
             Text(
                 text = if (strings.isEnglish) "Voice Typing Quick Test" else "Voice Typing စမ်းသပ်မှု",
@@ -779,13 +790,20 @@ private fun VoiceQuickTestDialog(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 40.dp)
                                 .clip(CircleShape)
+                                .background(Color(0xFF070C18))
+                                .padding(bottom = 2.dp)
+                                .clip(CircleShape)
                                 .background(
-                                    if (active) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainer
+                                    if (active) {
+                                        Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF0284C7)))
+                                    } else {
+                                        Brush.verticalGradient(listOf(Color(0xFF233252), Color(0xFF162138)))
+                                    }
                                 )
                                 .border(
                                     1.dp,
-                                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    if (active) Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                                    else Color(0xFF475569).copy(alpha = 0.48f),
                                     CircleShape
                                 )
                                 .clickable { selectedLang = opt.tag }
@@ -795,7 +813,8 @@ private fun VoiceQuickTestDialog(
                             Text(
                                 text = opt.shortLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color.White else Color(0xFFE2ECF9)
                             )
                         }
                     }
@@ -909,7 +928,7 @@ private fun VoiceQuickTestDialog(
 private fun StatusCheckRow(
     label: String,
     value: String,
-    ok: Boolean
+    tone: StatusTone
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -919,31 +938,16 @@ private fun StatusCheckRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(end = 12.dp)
+            modifier = Modifier.padding(end = 10.dp)
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        StatusBadge(
+            tone = tone,
+            text = value,
             modifier = Modifier.weight(1f, fill = false)
-        ) {
-            Icon(
-                imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = null,
-                tint = if (ok) StatusSuccess else StatusWarning,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        )
     }
 }
 

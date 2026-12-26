@@ -64,12 +64,18 @@ import com.magway.keyboard.ui.LocalAppStrings
 import com.magway.keyboard.ui.components.CompactNavRow
 import com.magway.keyboard.ui.components.CompactSectionHeader
 import com.magway.keyboard.ui.components.ProductSurfaceCard
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import com.magway.keyboard.ui.theme.BadgeBlue
+import com.magway.keyboard.ui.theme.BadgeCoral
 import com.magway.keyboard.ui.theme.BadgeGreen
 import com.magway.keyboard.ui.theme.BadgeIndigo
 import com.magway.keyboard.ui.theme.BadgeOrange
 import com.magway.keyboard.ui.theme.BadgePink
 import com.magway.keyboard.ui.theme.BadgePurple
+import com.magway.keyboard.ui.theme.BadgeSky
 import com.magway.keyboard.ui.theme.BadgeTeal
 
 private data class SettingsSectionGroup(
@@ -134,7 +140,7 @@ fun SettingsHubScreen(
                 rows = listOf(
                     SettingsRowSpec(
                         icon = Icons.Rounded.Palette,
-                        badgeColor = primaryBadge,
+                        badgeColor = BadgePurple,
                         titleMy = "ကီးဘုတ် အသွင်အပြင်",
                         titleEn = "Keyboard Appearance",
                         subtitleMy = "LED မီး, 3D စာလုံး, Font & Theme",
@@ -144,7 +150,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Language,
-                        badgeColor = secondaryBadge,
+                        badgeColor = BadgeBlue,
                         titleMy = "ဘာသာစကားနှင့် Layout",
                         titleEn = "Languages & Layouts",
                         subtitleMy = "မြန်မာ, English, အခြားဘာသာများ",
@@ -154,7 +160,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Edit,
-                        badgeColor = tertiaryBadge,
+                        badgeColor = BadgePink,
                         titleMy = "စာရိုက်စနစ်နှင့် အကြံပြုချက်",
                         titleEn = "Typing & Suggestions",
                         subtitleMy = "Auto Correction, Suggestions",
@@ -164,7 +170,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Tune,
-                        badgeColor = primaryBadge,
+                        badgeColor = BadgeIndigo,
                         titleMy = "ကီးဘုတ် Toolbar",
                         titleEn = "Keyboard Toolbar",
                         subtitleMy = "Emoji, GIF, Sticker, Voice",
@@ -174,7 +180,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.EmojiEmotions,
-                        badgeColor = secondaryBadge,
+                        badgeColor = BadgePurple,
                         titleMy = "Emoji နှင့် GIF",
                         titleEn = "Emoji & GIF",
                         subtitleMy = "10 Categories, Skin Tone & Symbols",
@@ -184,7 +190,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        badgeColor = tertiaryBadge,
+                        badgeColor = BadgeCoral,
                         titleMy = "အသံနှင့် တုန်ခါမှု",
                         titleEn = "Sound & Vibration",
                         subtitleMy = "Sound, Haptic Feedback",
@@ -194,7 +200,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.AccessibilityNew,
-                        badgeColor = BadgeGreen,
+                        badgeColor = BadgeTeal,
                         titleMy = "ကီးဘုတ် လုပ်ဆောင်ချက်",
                         titleEn = "Keyboard Behavior",
                         subtitleMy = "Height, One-Handed Mode, Delay",
@@ -204,17 +210,17 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Book,
-                        badgeColor = BadgeTeal,
+                        badgeColor = BadgeSky,
                         titleMy = "အဘိဓာန်နှင့် ကိုယ်ပိုင်စာလုံး",
                         titleEn = "Dictionary & Personalization",
                         subtitleMy = "Personal Dictionary ($personalWordsCount)",
-                        subtitleEn = "Personal Dictionary",
+                        subtitleEn = "Personal Dictionary ($personalWordsCount)",
                         keywords = "personal dictionary shortcut custom words",
                         onClick = onOpenPersonalDictionary
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Lock,
-                        badgeColor = BadgeIndigo,
+                        badgeColor = BadgePurple,
                         titleMy = "ကိုယ်ရေးလုံခြုံမှု",
                         titleEn = "Privacy & Security",
                         subtitleMy = "Permissions, Offline Safety",
@@ -224,7 +230,7 @@ fun SettingsHubScreen(
                     ),
                     SettingsRowSpec(
                         icon = Icons.Rounded.Info,
-                        badgeColor = primaryBadge,
+                        badgeColor = BadgeBlue,
                         titleMy = "App အကြောင်း",
                         titleEn = "About App",
                         subtitleMy = "Version ${BuildConfig.VERSION_NAME}",
@@ -358,10 +364,26 @@ fun SettingsHubScreen(
                         onClick = { showSearchBar = !showSearchBar },
                         modifier = Modifier.testTag("settings_search_toggle")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search Settings"
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .shadow(6.dp, RoundedCornerShape(13.dp), ambientColor = Color(0xFF38BDF8).copy(alpha = 0.25f))
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF243452), Color(0xFF172238))
+                                    )
+                                )
+                                .border(1.dp, Color(0xFF7DD3FC).copy(alpha = 0.35f), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search Settings",
+                                tint = Color(0xFF7DD3FC),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 
@@ -416,17 +438,35 @@ fun SettingsHubScreen(
                                 title = if (strings.isEnglish) section.headerEn else section.headerMy
                             )
                         }
-                        ProductSurfaceCard(contentPadding = PaddingValues(0.dp)) {
-                            section.rows.forEachIndexed { idx, row ->
-                                CompactNavRow(
-                                    icon = row.icon,
-                                    badgeColor = row.badgeColor,
-                                    title = if (strings.isEnglish) row.titleEn else row.titleMy,
-                                    subtitle = if (strings.isEnglish) row.subtitleEn else row.subtitleMy,
-                                    trailingValue = row.trailingValue,
-                                    showDivider = idx < section.rows.lastIndex,
-                                    onClick = row.onClick
-                                )
+                        ProductSurfaceCard(contentPadding = PaddingValues(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                section.rows.forEach { row ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color(0xCC22314E), Color(0xCC18233B))
+                                                )
+                                            )
+                                            .border(
+                                                width = 0.85.dp,
+                                                color = Color(0xFF7DD3FC).copy(alpha = 0.22f),
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
+                                    ) {
+                                        CompactNavRow(
+                                            icon = row.icon,
+                                            badgeColor = row.badgeColor,
+                                            title = if (strings.isEnglish) row.titleEn else row.titleMy,
+                                            subtitle = if (strings.isEnglish) row.subtitleEn else row.subtitleMy,
+                                            trailingValue = row.trailingValue,
+                                            showDivider = false,
+                                            onClick = row.onClick
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -487,14 +527,31 @@ private fun UiLangChip(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(androidx.compose.ui.graphics.Color(0xFF070C18))
+            .padding(bottom = 2.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainer
+                if (selected) {
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF7C3AED),
+                            androidx.compose.ui.graphics.Color(0xFF0284C7)
+                        )
+                    )
+                } else {
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color(0xFF233252),
+                            androidx.compose.ui.graphics.Color(0xFF162138)
+                        )
+                    )
+                }
             )
             .border(
-                if (selected) 1.5.dp else 1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                androidx.compose.foundation.shape.CircleShape
+                width = 1.dp,
+                color = if (selected) androidx.compose.ui.graphics.Color(0xFF7DD3FC).copy(alpha = 0.72f)
+                else androidx.compose.ui.graphics.Color(0xFF475569).copy(alpha = 0.48f),
+                shape = androidx.compose.foundation.shape.CircleShape
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -505,7 +562,7 @@ private fun UiLangChip(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFFE2ECF9),
             textAlign = TextAlign.Center
         )
     }

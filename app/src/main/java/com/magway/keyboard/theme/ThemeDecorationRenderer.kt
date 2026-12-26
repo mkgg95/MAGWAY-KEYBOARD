@@ -183,14 +183,16 @@ fun BuiltInStickerArt(
     Canvas(modifier = modifier.alpha(alpha)) {
         when (sticker) {
             BuiltInSticker.PINK_BOW -> drawSatinBow(
-                primary = Color(0xFFFF8DB8),
-                highlight = Color(0xFFFFCFE2),
-                stroke = Color(0xFF6B2D45)
+                primary = Color(0xFFFF88B5),
+                highlight = Color(0xFFFFD6E7),
+                shadow = Color(0xFFDC5489),
+                stroke = Color(0xFFCE4C7F)
             )
             BuiltInSticker.LAVENDER_BOW -> drawSatinBow(
                 primary = Color(0xFFB794F4),
                 highlight = Color(0xFFE9D8FD),
-                stroke = Color(0xFF2B213A)
+                shadow = Color(0xFF7C56C9),
+                stroke = Color(0xFF4C3378)
             )
             BuiltInSticker.SAKURA_BLOSSOM -> drawSakuraBlossom()
             BuiltInSticker.OCEAN_WAVE -> drawWaveCrest()
@@ -200,76 +202,160 @@ fun BuiltInStickerArt(
             BuiltInSticker.LACE_TRIM -> drawLaceTrim()
             BuiltInSticker.CUTE_PAW -> drawCutePaw()
             BuiltInSticker.GOTHIC_DIAMOND -> drawCharmGem()
+            BuiltInSticker.MINI_CUPCAKE -> drawMiniCupcake()
         }
     }
 }
 
-private fun DrawScope.drawSatinBow(primary: Color, highlight: Color, stroke: Color) {
+/**
+ * Tiny sculpted 3D pink satin ribbon bow perched diagonally over the top-left corner rim
+ * of modifier keys (Shift, Backspace, ?123, Enter) to match the plush pink bow reference.
+ */
+@Composable
+fun CornerRibbonBowBadge(
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                rotationZ = -26f
+            }
+    ) {
+        val w = this.size.width
+        val h = this.size.height
+        // Soft ambient drop shadow cast onto the keycap face below the bow
+        drawOval(
+            color = Color(0xFF9D2A59).copy(alpha = 0.24f),
+            topLeft = Offset(w * 0.08f, h * 0.34f),
+            size = Size(w * 0.84f, h * 0.56f)
+        )
+        drawSatinBow(
+            primary = Color(0xFFFF93BD),
+            highlight = Color(0xFFFFDCE9),
+            shadow = Color(0xFFE45F95),
+            stroke = Color(0xFFD64F86),
+            drawTails = true
+        )
+    }
+}
+
+private fun DrawScope.drawSatinBow(
+    primary: Color,
+    highlight: Color,
+    shadow: Color,
+    stroke: Color,
+    drawTails: Boolean = true
+) {
     val w = size.width
     val h = size.height
     val cx = w * 0.5f
-    val cy = h * 0.48f
-    val strokeW = (minOf(w, h) * 0.055f).coerceAtLeast(1.1f)
+    val cy = h * 0.45f
+    val strokeW = (minOf(w, h) * 0.038f).coerceAtLeast(0.75f)
 
-    // Hanging tails
-    val leftTail = Path().apply {
-        moveTo(cx - w * 0.05f, cy + h * 0.06f)
-        lineTo(cx - w * 0.24f, h * 0.90f)
-        lineTo(cx - w * 0.11f, h * 0.80f)
-        lineTo(cx - w * 0.02f, cy + h * 0.12f)
-        close()
+    if (drawTails) {
+        // Plump hanging ribbon tails with soft shading
+        val leftTail = Path().apply {
+            moveTo(cx - w * 0.04f, cy + h * 0.08f)
+            quadraticTo(cx - w * 0.16f, cy + h * 0.28f, cx - w * 0.28f, h * 0.90f)
+            lineTo(cx - w * 0.14f, h * 0.78f)
+            lineTo(cx - w * 0.06f, h * 0.89f)
+            quadraticTo(cx - w * 0.02f, cy + h * 0.26f, cx - w * 0.01f, cy + h * 0.10f)
+            close()
+        }
+        val rightTail = Path().apply {
+            moveTo(cx + w * 0.04f, cy + h * 0.08f)
+            quadraticTo(cx + w * 0.16f, cy + h * 0.28f, cx + w * 0.28f, h * 0.90f)
+            lineTo(cx + w * 0.14f, h * 0.78f)
+            lineTo(cx + w * 0.06f, h * 0.89f)
+            quadraticTo(cx + w * 0.02f, cy + h * 0.26f, cx + w * 0.01f, cy + h * 0.10f)
+            close()
+        }
+        val tailBrush = Brush.verticalGradient(listOf(primary, shadow))
+        drawPath(leftTail, tailBrush)
+        drawPath(leftTail, stroke.copy(alpha = 0.52f), style = Stroke(strokeW, join = StrokeJoin.Round))
+        drawPath(rightTail, tailBrush)
+        drawPath(rightTail, stroke.copy(alpha = 0.52f), style = Stroke(strokeW, join = StrokeJoin.Round))
     }
-    val rightTail = Path().apply {
-        moveTo(cx + w * 0.05f, cy + h * 0.06f)
-        lineTo(cx + w * 0.24f, h * 0.90f)
-        lineTo(cx + w * 0.11f, h * 0.80f)
-        lineTo(cx + w * 0.02f, cy + h * 0.12f)
-        close()
-    }
-    drawPath(leftTail, primary)
-    drawPath(leftTail, stroke, style = Stroke(strokeW, join = StrokeJoin.Round))
-    drawPath(rightTail, primary)
-    drawPath(rightTail, stroke, style = Stroke(strokeW, join = StrokeJoin.Round))
 
-    // Left ribbon loop
+    // Left 3D pillowy satin loop
     val leftLoop = Path().apply {
         moveTo(cx, cy)
-        cubicTo(cx - w * 0.18f, cy - h * 0.44f, w * 0.04f, cy - h * 0.34f, w * 0.06f, cy + h * 0.02f)
-        cubicTo(w * 0.06f, cy + h * 0.30f, cx - w * 0.22f, cy + h * 0.32f, cx, cy)
+        cubicTo(cx - w * 0.18f, cy - h * 0.44f, w * 0.03f, cy - h * 0.36f, w * 0.04f, cy + h * 0.02f)
+        cubicTo(w * 0.04f, cy + h * 0.32f, cx - w * 0.22f, cy + h * 0.34f, cx, cy)
         close()
     }
-    // Right ribbon loop
+    // Right 3D pillowy satin loop
     val rightLoop = Path().apply {
         moveTo(cx, cy)
-        cubicTo(cx + w * 0.18f, cy - h * 0.44f, w * 0.96f, cy - h * 0.34f, w * 0.94f, cy + h * 0.02f)
-        cubicTo(w * 0.94f, cy + h * 0.30f, cx + w * 0.22f, cy + h * 0.32f, cx, cy)
+        cubicTo(cx + w * 0.18f, cy - h * 0.44f, w * 0.97f, cy - h * 0.36f, w * 0.96f, cy + h * 0.02f)
+        cubicTo(w * 0.96f, cy + h * 0.32f, cx + w * 0.22f, cy + h * 0.34f, cx, cy)
         close()
     }
-    val loopBrush = Brush.verticalGradient(listOf(highlight, primary))
-    drawPath(leftLoop, loopBrush)
-    drawPath(leftLoop, stroke, style = Stroke(strokeW, join = StrokeJoin.Round))
-    drawPath(rightLoop, loopBrush)
-    drawPath(rightLoop, stroke, style = Stroke(strokeW, join = StrokeJoin.Round))
+    val leftBrush = Brush.radialGradient(
+        colors = listOf(highlight, primary, shadow),
+        center = Offset(w * 0.26f, cy - h * 0.12f),
+        radius = w * 0.36f
+    )
+    val rightBrush = Brush.radialGradient(
+        colors = listOf(highlight, primary, shadow),
+        center = Offset(w * 0.74f, cy - h * 0.12f),
+        radius = w * 0.36f
+    )
+    drawPath(leftLoop, leftBrush)
+    drawPath(leftLoop, stroke.copy(alpha = 0.55f), style = Stroke(strokeW, join = StrokeJoin.Round))
+    drawPath(rightLoop, rightBrush)
+    drawPath(rightLoop, stroke.copy(alpha = 0.55f), style = Stroke(strokeW, join = StrokeJoin.Round))
 
-    // Inner crease highlights
-    drawLine(stroke.copy(alpha = 0.55f), Offset(cx - w * 0.08f, cy), Offset(w * 0.24f, cy - h * 0.05f), strokeWidth = strokeW * 0.7f, cap = StrokeCap.Round)
-    drawLine(stroke.copy(alpha = 0.55f), Offset(cx + w * 0.08f, cy), Offset(w * 0.76f, cy - h * 0.05f), strokeWidth = strokeW * 0.7f, cap = StrokeCap.Round)
+    // Glossy specular arcs on upper lobes
+    drawOval(
+        color = Color.White.copy(alpha = 0.62f),
+        topLeft = Offset(w * 0.15f, cy - h * 0.20f),
+        size = Size(w * 0.18f, h * 0.10f)
+    )
+    drawOval(
+        color = Color.White.copy(alpha = 0.58f),
+        topLeft = Offset(w * 0.67f, cy - h * 0.20f),
+        size = Size(w * 0.18f, h * 0.10f)
+    )
 
-    // Center knot
-    val knotW = w * 0.20f
-    val knotH = h * 0.26f
+    // Pinched inner ribbon pleats
+    drawLine(
+        shadow.copy(alpha = 0.70f),
+        Offset(cx - w * 0.08f, cy),
+        Offset(w * 0.25f, cy - h * 0.03f),
+        strokeWidth = strokeW * 1.1f,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        shadow.copy(alpha = 0.70f),
+        Offset(cx + w * 0.08f, cy),
+        Offset(w * 0.75f, cy - h * 0.03f),
+        strokeWidth = strokeW * 1.1f,
+        cap = StrokeCap.Round
+    )
+
+    // Plump sculpted center knot
+    val knotW = w * 0.22f
+    val knotH = h * 0.28f
     drawRoundRect(
-        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.9f), primary)),
+        brush = Brush.verticalGradient(listOf(highlight, primary, shadow)),
         topLeft = Offset(cx - knotW / 2f, cy - knotH / 2f),
         size = Size(knotW, knotH),
-        cornerRadius = CornerRadius(knotW * 0.45f, knotW * 0.45f)
+        cornerRadius = CornerRadius(knotW * 0.48f, knotW * 0.48f)
     )
     drawRoundRect(
-        color = stroke,
+        color = stroke.copy(alpha = 0.58f),
         topLeft = Offset(cx - knotW / 2f, cy - knotH / 2f),
         size = Size(knotW, knotH),
-        cornerRadius = CornerRadius(knotW * 0.45f, knotW * 0.45f),
+        cornerRadius = CornerRadius(knotW * 0.48f, knotW * 0.48f),
         style = Stroke(strokeW)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.78f),
+        radius = knotW * 0.20f,
+        center = Offset(cx - knotW * 0.16f, cy - knotH * 0.18f)
     )
 }
 
@@ -412,4 +498,45 @@ private fun DrawScope.drawCharmGem() {
     drawPath(path, Brush.linearGradient(listOf(Color(0xFFE9D8FD), Color(0xFFA78BFA), Color(0xFFF472B6))))
     drawPath(path, Color(0xFF2B213A), style = Stroke(width = (minOf(w, h) * 0.055f).coerceAtLeast(1.1f)))
     drawLine(Color.White.copy(alpha = 0.75f), Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.86f), strokeWidth = 1.2f)
+}
+
+private fun DrawScope.drawMiniCupcake() {
+    val w = size.width
+    val h = size.height
+    val wrapper = Path().apply {
+        moveTo(w * 0.24f, h * 0.52f)
+        lineTo(w * 0.76f, h * 0.52f)
+        lineTo(w * 0.68f, h * 0.88f)
+        lineTo(w * 0.32f, h * 0.88f)
+        close()
+    }
+    drawPath(wrapper, Brush.verticalGradient(listOf(Color(0xFFFFD6E7), Color(0xFFF48FB1))))
+    drawPath(wrapper, Color(0xFFCE5486).copy(alpha = 0.55f), style = Stroke(width = (minOf(w, h) * 0.04f).coerceAtLeast(0.8f)))
+    // Frosting dome
+    drawOval(
+        brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFFFB2D0), Color(0xFFFF7BAC))),
+        topLeft = Offset(w * 0.18f, h * 0.26f),
+        size = Size(w * 0.64f, h * 0.34f)
+    )
+    drawOval(
+        color = Color(0xFFDB5B8E).copy(alpha = 0.45f),
+        topLeft = Offset(w * 0.18f, h * 0.26f),
+        size = Size(w * 0.64f, h * 0.34f),
+        style = Stroke(width = (minOf(w, h) * 0.035f).coerceAtLeast(0.7f))
+    )
+    // Berry cherry on top
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0xFFFF9EC0), Color(0xFFE91E63)),
+            center = Offset(w * 0.46f, h * 0.20f),
+            radius = minOf(w, h) * 0.13f
+        ),
+        radius = minOf(w, h) * 0.12f,
+        center = Offset(w * 0.50f, h * 0.22f)
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.82f),
+        radius = minOf(w, h) * 0.04f,
+        center = Offset(w * 0.46f, h * 0.18f)
+    )
 }

@@ -69,122 +69,49 @@ object UnicodeComposer {
      * Assigns canonical logical-storage rank for combining marks within a single Myanmar syllable.
      * Lower rank MUST precede higher rank inside a syllable after the base consonant.
      */
-    fun markRank(c: Char): Int = when (c) {
-        CHAR_YA -> 10
-        CHAR_RA -> 11
-        CHAR_WA -> 12
-        CHAR_HA -> 13
-        '\u105E' -> 14 // Mon medial na
-        '\u105F' -> 15 // Mon medial ma
-        '\u1060' -> 16 // Mon medial la
-        '\u1082' -> 17 // Shan medial wa
-        CHAR_E_VOWEL -> 20
-        CHAR_I, CHAR_II -> 30
-        CHAR_AI -> 31
-        CHAR_U, CHAR_UU -> 32
-        '\u1035' -> 33 // E above
-        '\u1083', '\u1084', '\u1085', '\u1086' -> 34 // Shan vowels
-        CHAR_TALL_AA, CHAR_AA -> 40
-        CHAR_ANUSVARA -> 50
-        CHAR_ASAT -> 60
-        CHAR_DOT_BELOW -> 70
-        CHAR_VISARGA -> 80
-        in '\u1087'..'\u108D', in '\u109A'..'\u109D' -> 85 // Shan/Aiton tone marks
-        else -> 99
-    }
+    fun markRank(c: Char): Int = MyanmarInputNormalizer.canonicalRank(c)
 
     /**
      * Computes what to delete/commit when the user types [input] given [textBeforeCursor]
      * and whether [pendingVisualE] was previously started.
+     *
+     * Delegates core rules (visual ေ/ြ reordering, Smart Tall AA after ခ/ဂ/င/ဒ/ပ/ဝ,
+     * deduplication, Virama vs Asat separation, canonical UTN #11 ordering) to
+     * [MyanmarInputNormalizer].
      */
     fun compose(
         textBeforeCursor: String,
         input: String,
         pendingVisualE: Boolean
     ): CompositionResult {
-        if (input.isEmpty()) {
-            return CompositionResult(0, "", false)
-        }
-
-        // Multi-character preset token (e.g., "ေ" or "ော်" or "ို" or English word)
-        if (input.length > 1) {
-            return composeMultiChar(textBeforeCursor, input, pendingVisualE)
-        }
-
-        val ch = input[0]
-
-        // 1. Handle visual-order 'ေ' (user tapped 'ေ' before consonant)
-        // Reorder even if pendingVisualE was cleared by an intervening cursor callback,
-        // as long as the trailing 'ေ' is genuinely standalone / leading a new syllable.
-        val hasLeadingE = textBeforeCursor.endsWith(CHAR_E_VOWEL) &&
-            (pendingVisualE || isDanglingLeadingE(textBeforeCursor))
-        if (hasLeadingE) {
-            if (isBaseConsonantOrIndependent(ch)) {
-                // Reorder: replace trailing 'ေ' with '<consonant>ေ'
+        val cmd = MyanmarInputNormalizer.composeAgainstBuffer(
+            textBeforeCursor = textBeforeCursor,
+            input = input,
+            pendingVisualE = pendingVisualE
+        )
+        // Preserve full-syllable replacement when reordering marks on a single base consonant
+        // so callers that expect the entire active syllable replaced stay consistent.
+        if (input.length == 1 &&
+            (isMedial(input[0]) || isDependentVowelOrTone(input[0])) &&
+            cmd.deleteBeforeCursor > 0
+        ) {
+            val syllable = MyanmarInputNormalizer.extractTrailingSyllable(textBeforeCursor)
+            val prefixKeep = (textBeforeCursor.length - cmd.deleteBeforeCursor).coerceAtLeast(0)
+            val updatedText = textBeforeCursor.substring(0, prefixKeep) + cmd.commitText
+            if (syllable.isNotEmpty() && updatedText.length >= textBeforeCursor.length - syllable.length) {
+                val syllableStart = textBeforeCursor.length - syllable.length
                 return CompositionResult(
-                    deleteBeforeCursor = 1,
-                    commitText = "$ch$CHAR_E_VOWEL",
-                    pendingVisualE = false
+                    deleteBeforeCursor = syllable.length,
+                    commitText = updatedText.substring(syllableStart),
+                    pendingVisualE = cmd.pendingVisualE
                 )
             }
-            if (ch == CHAR_E_VOWEL) {
-                // Ignore duplicate leading 'ေ'
-                return CompositionResult(0, "", true)
-            }
-            // Any non-consonant cancels pending visual 'ေ'
         }
-
-        // 2. Typing 'ေ' (U+1031)
-        if (ch == CHAR_E_VOWEL) {
-            val syllable = extractTrailingSyllable(textBeforeCursor)
-            // If there's no active base consonant, or the active syllable already has a vowel/asat/tone
-            // (other than medials), then this 'ေ' begins a NEW syllable in visual order!
-            if (syllable.isEmpty() || !canAttachEVowelToSyllable(syllable)) {
-                return CompositionResult(
-                    deleteBeforeCursor = 0,
-                    commitText = CHAR_E_VOWEL.toString(),
-                    pendingVisualE = true
-                )
-            }
-            // Otherwise attach 'ေ' into its canonical position inside the current syllable
-            val updated = insertMarkIntoSyllable(syllable, CHAR_E_VOWEL)
-            return CompositionResult(
-                deleteBeforeCursor = syllable.length,
-                commitText = updated,
-                pendingVisualE = false
-            )
-        }
-
-        // 3. Typing Virama stacker (U+1039)
-        if (ch == CHAR_VIRAMA) {
-            if (textBeforeCursor.isEmpty() || textBeforeCursor.endsWith(CHAR_VIRAMA)) {
-                return CompositionResult(0, "", false)
-            }
-            return CompositionResult(0, CHAR_VIRAMA.toString(), false)
-        }
-
-        // 4. Typing a base consonant after Virama (stacked consonant, e.g. က + ္ + ခ)
-        if (isBaseConsonantOrIndependent(ch)) {
-            return CompositionResult(0, ch.toString(), false)
-        }
-
-        // 5. Typing a medial or dependent vowel/tone mark
-        if (isMedial(ch) || isDependentVowelOrTone(ch)) {
-            val syllable = extractTrailingSyllable(textBeforeCursor)
-            if (syllable.isEmpty()) {
-                // Allow standalone mark only if user explicitly pressed it at empty position
-                return CompositionResult(0, ch.toString(), false)
-            }
-            val updated = insertMarkIntoSyllable(syllable, ch)
-            return CompositionResult(
-                deleteBeforeCursor = syllable.length,
-                commitText = updated,
-                pendingVisualE = false
-            )
-        }
-
-        // 6. Default (digits, punctuation, Latin, spaces, emoji)
-        return CompositionResult(0, input, false)
+        return CompositionResult(
+            deleteBeforeCursor = cmd.deleteBeforeCursor,
+            commitText = cmd.commitText,
+            pendingVisualE = cmd.pendingVisualE
+        )
     }
 
     private fun composeMultiChar(
