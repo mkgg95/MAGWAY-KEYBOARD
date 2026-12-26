@@ -277,11 +277,44 @@ class MyanmarInputNormalizer {
                 if (textBeforeCursor.isEmpty() || textBeforeCursor.endsWith(CHAR_VIRAMA)) {
                     return EditCommand(0, "", false, false)
                 }
-                return EditCommand(0, CHAR_VIRAMA.toString(), false, false)
+                val lastChar = textBeforeCursor.last()
+                // Allow Kinzi sequences like မင်္ဂလာပါ (င + ် + ္ + ဂ)
+                if (lastChar == CHAR_ASAT) {
+                    return EditCommand(0, CHAR_VIRAMA.toString(), false, false)
+                }
+                // Allow directly after a base consonant (standard stack: က္ခ, ဏ္ဍ, ပ္ပ)
+                if (isBaseConsonantOrIndependent(lastChar)) {
+                    return EditCommand(0, CHAR_VIRAMA.toString(), false, false)
+                }
+                // Handle visual-order typing: ေ + က (buffer: ကေ) + ္ -> reorder to က္ and carry ေ
+                // so the next consonant produces က္ခေ instead of broken dotted-circle ကေ္.
+                val syllable = extractTrailingSyllable(textBeforeCursor)
+                if (syllable.length >= 2 && isBaseConsonantOrIndependent(syllable[0])) {
+                    val hasOnlyEOrMedials = syllable.drop(1).all { it == CHAR_E_VOWEL || isMedial(it) }
+                    if (hasOnlyEOrMedials && syllable.contains(CHAR_E_VOWEL)) {
+                        val hasRa = syllable.contains(CHAR_RA)
+                        return EditCommand(
+                            deleteBeforeCursor = syllable.length - 1,
+                            commitText = CHAR_VIRAMA.toString(),
+                            pendingVisualE = true,
+                            pendingVisualRa = hasRa
+                        )
+                    }
+                }
+                // Reject orphan Virama after spaces, standalone E, or completed vowels (prevents ◌္)
+                return EditCommand(0, "", pendingVisualE, pendingVisualRa)
             }
 
             // 5. Typing base consonant (or stacked consonant after Virama)
             if (isBaseConsonantOrIndependent(ch)) {
+                if (textBeforeCursor.endsWith(CHAR_VIRAMA) && (pendingVisualE || pendingVisualRa)) {
+                    val replacement = buildString(3) {
+                        append(ch)
+                        if (pendingVisualRa) append(CHAR_RA)
+                        if (pendingVisualE) append(CHAR_E_VOWEL)
+                    }
+                    return EditCommand(0, replacement, pendingVisualE = false, pendingVisualRa = false)
+                }
                 return EditCommand(0, ch.toString(), false, false)
             }
 

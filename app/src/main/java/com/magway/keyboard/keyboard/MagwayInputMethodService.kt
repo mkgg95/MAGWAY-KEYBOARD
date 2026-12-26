@@ -1,9 +1,12 @@
 package com.magway.keyboard.keyboard
 
 import android.inputmethodservice.InputMethodService
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import com.magway.keyboard.BuildConfig
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -83,12 +86,19 @@ class MagwayInputMethodService :
         attachTreeOwnersToWindowDecor()
         // Reuse cached view if already created for this service lifecycle
         cachedInputView?.let { existing ->
+            (existing.parent as? ViewGroup)?.let { parent ->
+                parent.removeView(existing)
+            }
+            existing.setViewTreeLifecycleOwner(this@MagwayInputMethodService)
+            existing.setViewTreeViewModelStoreOwner(this@MagwayInputMethodService)
+            existing.setViewTreeSavedStateRegistryOwner(this@MagwayInputMethodService)
             controller.onKeyboardTapHaptic = {
                 existing.performHapticFeedback(
                     HapticFeedbackConstants.KEYBOARD_TAP,
                     HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
                 )
             }
+            logLifecycle("onCreateInputView_reused", currentInputEditorInfo, restarting = false)
             return existing
         }
         val app = application as MagwayKeyboardApp
@@ -203,24 +213,56 @@ class MagwayInputMethodService :
         return composeView
     }
 
+    override fun onBindInput() {
+        super.onBindInput()
+        logLifecycle("onBindInput", currentInputEditorInfo, restarting = false)
+    }
+
+    override fun onUnbindInput() {
+        logLifecycle("onUnbindInput", currentInputEditorInfo, restarting = false)
+        if (::controller.isInitialized) {
+            controller.onFinishInput()
+        }
+        super.onUnbindInput()
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        logLifecycle("onStartInput", attribute, restarting = restarting)
         if (::controller.isInitialized) {
-            controller.onStartInput(attribute)
+            controller.onStartInput(
+                editorInfo = attribute,
+                restarting = restarting,
+                fromStartInputView = false
+            )
+            // Keep Compose alive when switching directly from Field A to Field B
+            // while the IME window remains visible without re-invoking onStartInputView.
+            if (isInputViewShown) {
+                attachTreeOwnersToWindowDecor()
+                safeMoveLifecycleToResumed()
+                controller.onWindowShown()
+            }
         }
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        logLifecycle("onStartInputView", info, restarting = restarting)
         attachTreeOwnersToWindowDecor()
         safeMoveLifecycleToResumed()
         if (::controller.isInitialized) {
-            controller.onStartInput(info)
+            controller.onStartInput(
+                editorInfo = info,
+                restarting = restarting,
+                fromStartInputView = true
+            )
+            controller.onWindowShown()
         }
     }
 
     override fun onWindowShown() {
         super.onWindowShown()
+        logLifecycle("onWindowShown", currentInputEditorInfo, restarting = false)
         attachTreeOwnersToWindowDecor()
         safeMoveLifecycleToResumed()
         if (::controller.isInitialized) {
@@ -230,6 +272,7 @@ class MagwayInputMethodService :
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        logLifecycle("onWindowHidden", currentInputEditorInfo, restarting = false)
         if (::controller.isInitialized) {
             controller.onWindowHidden()
         }
@@ -239,20 +282,26 @@ class MagwayInputMethodService :
     }
 
     override fun onFinishInput() {
-        super.onFinishInput()
+        logLifecycle("onFinishInput", currentInputEditorInfo, restarting = false)
+        runCatching { currentInputConnection?.finishComposingText() }
         if (::controller.isInitialized) {
             controller.onFinishInput()
         }
+        super.onFinishInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        super.onFinishInputView(finishingInput)
+        logLifecycle("onFinishInputView", currentInputEditorInfo, restarting = finishingInput)
+        runCatching { currentInputConnection?.finishComposingText() }
         if (::controller.isInitialized) {
-            controller.onWindowHidden()
+            controller.onFinishInputView(finishingInput)
         }
-        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        if (finishingInput && lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        } else if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         }
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onUpdateSelection(
@@ -317,5 +366,19 @@ class MagwayInputMethodService :
         decor.setViewTreeLifecycleOwner(this)
         decor.setViewTreeViewModelStoreOwner(this)
         decor.setViewTreeSavedStateRegistryOwner(this)
+    }
+
+    // Privacy-safe diagnostics: NEVER logs typed text, passwords, or clipboard contents.
+    private fun logLifecycle(event: String, info: EditorInfo?, restarting: Boolean) {
+        if (!BuildConfig.DEBUG) return
+        val hasIc = currentInputConnection != null
+        val inputClass = (info?.inputType ?: 0) and EditorInfo.TYPE_MASK_CLASS
+        val fieldId = info?.fieldId ?: 0
+        val shown = isInputViewShown
+        val lcState = lifecycleRegistry.currentState.name
+        Log.d(
+            "MagwayIme",
+            "ev=$event restarting=$restarting hasIc=$hasIc inputClass=$inputClass fieldId=$fieldId shown=$shown lc=$lcState"
+        )
     }
 }

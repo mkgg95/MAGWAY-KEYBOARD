@@ -300,6 +300,7 @@ fun MagwayKeyboardView(
 
     val containerModifier = modifier
         .fillMaxWidth()
+        .background(Color.White)
         .then(
             if (applySystemNavPadding) {
                 Modifier.windowInsetsPadding(
@@ -311,40 +312,43 @@ fun MagwayKeyboardView(
         )
 
     Box(modifier = containerModifier) {
-        KeyboardBackdropSurface(
-            theme = theme,
-            performanceMode = effectivePerfMode,
-            reducedMotion = settings.reducedMotion,
-            isMiniPreview = false,
-            modifier = Modifier.matchParentSize()
-        )
-
-        if (ledMode != KeyboardLedMode.OFF) {
-            LedBackdropOverlay(
-                mode = ledMode,
-                intensity = ledIntensity,
-                accent = accent,
-                isLightBackdrop = isLightBackdrop,
-                phaseProvider = ledPhaseProvider,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-
-        if (theme.isGlassEnabled && !settings.performanceMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .align(Alignment.TopCenter)
-            )
-        }
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         ) {
+            KeyboardBackdropSurface(
+                theme = theme,
+                performanceMode = effectivePerfMode,
+                reducedMotion = settings.reducedMotion,
+                isMiniPreview = false,
+                modifier = Modifier.matchParentSize()
+            )
+
+            if (ledMode != KeyboardLedMode.OFF) {
+                LedBackdropOverlay(
+                    mode = ledMode,
+                    intensity = ledIntensity,
+                    accent = accent,
+                    isLightBackdrop = isLightBackdrop,
+                    phaseProvider = ledPhaseProvider,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+
+            if (theme.isGlassEnabled && !settings.performanceMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.22f))
+                        .align(Alignment.TopCenter)
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
             if (settings.toolbarEnabled || (uiState.activePanel == ActivePanel.KEYS && uiState.suggestions.isNotEmpty() && !uiState.isSensitiveField)) {
                 KeyboardTopBar(
                     theme = theme,
@@ -1294,6 +1298,7 @@ fun MagwayKeyboardView(
                     )
                 }
             }
+        }
         }
     }
     }

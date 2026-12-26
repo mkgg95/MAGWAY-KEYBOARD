@@ -61,6 +61,8 @@ interface InputTarget {
     fun cut()
     fun paste()
     fun getSelectedText(): String?
+    fun hasInputConnection(): Boolean = true
+    fun finishComposingText() = Unit
     fun runBatch(block: () -> Unit) = block()
 }
 
@@ -70,8 +72,12 @@ class ImsInputTarget(
     private val defaultActionSender: () -> Boolean
 ) : InputTarget {
 
-    private val ic: InputConnection?
-        get() = inputConnectionProvider()
+    // Snapshots the active InputConnection across a single runBatch() so beginBatchEdit,
+    // deleteSurrounding, commitText, and endBatchEdit NEVER split across two different editors.
+    private val activeBatchIc = ThreadLocal<InputConnection?>()
+
+    private fun activeConnection(): InputConnection? =
+        activeBatchIc.get() ?: inputConnectionProvider()
 
     private inline fun <T> safeIpc(op: String, fallback: T, block: () -> T): T {
         return try {
@@ -84,22 +90,31 @@ class ImsInputTarget(
         }
     }
 
+    override fun hasInputConnection(): Boolean = activeConnection() != null
+
+    override fun finishComposingText() {
+        val conn = activeConnection() ?: return
+        safeIpc("finishComposing", Unit) {
+            conn.finishComposingText()
+        }
+    }
+
     override fun getTextBeforeCursor(maxChars: Int): String {
-        val conn = ic ?: return ""
+        val conn = activeConnection() ?: return ""
         return safeIpc("before", "") {
             conn.getTextBeforeCursor(maxChars, 0)?.toString().orEmpty()
         }
     }
 
     override fun getTextAfterCursor(maxChars: Int): String {
-        val conn = ic ?: return ""
+        val conn = activeConnection() ?: return ""
         return safeIpc("after", "") {
             conn.getTextAfterCursor(maxChars, 0)?.toString().orEmpty()
         }
     }
 
     override fun commitText(text: String) {
-        val conn = ic ?: return
+        val conn = activeConnection() ?: return
         safeIpc("commit", Unit) {
             conn.commitText(text, 1)
         }
@@ -114,7 +129,7 @@ class ImsInputTarget(
         afterLength: Int,
         knownSelectionActive: Boolean?
     ) {
-        val conn = ic ?: return
+        val conn = activeConnection() ?: return
         safeIpc("delete", Unit) {
             val hasSelection = when (knownSelectionActive) {
                 true -> true
@@ -130,23 +145,32 @@ class ImsInputTarget(
     }
 
     override fun runBatch(block: () -> Unit) {
-        val conn = ic
+        val conn = activeConnection()
         if (conn == null) {
+            if (BuildConfig.DEBUG) {
+                Log.d("MagwayIme", "ev=batch_ic_null")
+            }
             block()
             return
         }
+        val previous = activeBatchIc.get()
+        activeBatchIc.set(conn)
         val begun = safeIpc("beginBatch", false) { conn.beginBatchEdit() }
         try {
             block()
         } finally {
-            if (begun) {
-                safeIpc("endBatch", Unit) { conn.endBatchEdit() }
+            try {
+                if (begun) {
+                    safeIpc("endBatch", Unit) { conn.endBatchEdit() }
+                }
+            } finally {
+                if (previous == null) activeBatchIc.remove() else activeBatchIc.set(previous)
             }
         }
     }
 
     override fun performEnterAction(): Boolean {
-        val conn = ic ?: return false
+        val conn = activeConnection() ?: return false
         val info = editorInfoProvider()
         val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         val isMultiLine = ((info?.inputType ?: 0) and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE) != 0
@@ -159,15 +183,15 @@ class ImsInputTarget(
         return true
     }
 
-    override fun moveCursorLeft() = safeIpc("moveL", Unit) { CursorController.moveLeft(ic) }
-    override fun moveCursorRight() = safeIpc("moveR", Unit) { CursorController.moveRight(ic) }
-    override fun selectAll() = safeIpc("selectAll", Unit) { CursorController.selectAll(ic) }
-    override fun copy() = safeIpc("copy", Unit) { CursorController.copy(ic) }
-    override fun cut() = safeIpc("cut", Unit) { CursorController.cut(ic) }
-    override fun paste() = safeIpc("paste", Unit) { CursorController.paste(ic) }
+    override fun moveCursorLeft() = safeIpc("moveL", Unit) { CursorController.moveLeft(activeConnection()) }
+    override fun moveCursorRight() = safeIpc("moveR", Unit) { CursorController.moveRight(activeConnection()) }
+    override fun selectAll() = safeIpc("selectAll", Unit) { CursorController.selectAll(activeConnection()) }
+    override fun copy() = safeIpc("copy", Unit) { CursorController.copy(activeConnection()) }
+    override fun cut() = safeIpc("cut", Unit) { CursorController.cut(activeConnection()) }
+    override fun paste() = safeIpc("paste", Unit) { CursorController.paste(activeConnection()) }
 
     override fun getSelectedText(): String? {
-        val conn = ic ?: return null
+        val conn = activeConnection() ?: return null
         return safeIpc("selected", null) {
             conn.getSelectedText(0)?.toString()
         }
@@ -258,6 +282,12 @@ class KeyboardController(
     @Volatile
     private var isInputViewActive: Boolean = true
 
+    @Volatile
+    private var isInputSessionOpen: Boolean = false
+
+    private var activeEditorSignature: String? = null
+    private var lastStartInputUptimeMs: Long = 0L
+
     private var suggestionJob: Job? = null
     private var glideJob: Job? = null
     private var translateJob: Job? = null
@@ -309,10 +339,53 @@ class KeyboardController(
         }
     }
 
-    fun onStartInput(editorInfo: EditorInfo?) {
+    fun onStartInput(
+        editorInfo: EditorInfo?,
+        restarting: Boolean = false,
+        fromStartInputView: Boolean = false
+    ) {
+        val now = SystemClock.uptimeMillis()
+        val signature = buildEditorSignature(editorInfo)
+        val hasIc = inputTarget.hasInputConnection()
+
+        // Deduplicate paired onStartInput() -> onStartInputView() callbacks for the exact same editor
+        // so we do not double-reset buffers or interrupt the user's first touch via sessionResetToken.
+        if (fromStartInputView &&
+            isInputSessionOpen &&
+            signature == activeEditorSignature &&
+            (restarting || (now - lastStartInputUptimeMs) in 0..450L)
+        ) {
+            isInputViewActive = true
+            val inputType = editorInfo?.inputType ?: 0
+            val inputClass = inputType and EditorInfo.TYPE_MASK_CLASS
+            val variation = inputType and EditorInfo.TYPE_MASK_VARIATION
+            val imeOptions = editorInfo?.imeOptions ?: 0
+            val sensitive = isSensitiveInputType(inputClass, variation, imeOptions)
+            val numericOnly = inputClass == EditorInfo.TYPE_CLASS_NUMBER ||
+                inputClass == EditorInfo.TYPE_CLASS_PHONE ||
+                inputClass == EditorInfo.TYPE_CLASS_DATETIME
+            if (!sensitive && !numericOnly && hasIc && !myanmarNormalizer.isSynced) {
+                val initialBefore = inputTarget.getTextBeforeCursor(MAX_TAIL_CHARS)
+                seedTailBuffer(initialBefore)
+                myanmarNormalizer.seedFromEditor(initialBefore)
+            }
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "MagwayIme",
+                    "ctrl=startInputView_dedup restarting=$restarting hasIc=$hasIc sessionGen=${inputSessionGeneration.get()}"
+                )
+            }
+            return
+        }
+
         val sessionGen = inputSessionGeneration.incrementAndGet()
         cancelPendingAsyncWork()
+        isInputSessionOpen = true
         isInputViewActive = true
+        activeEditorSignature = signature
+        lastStartInputUptimeMs = now
+        // Never allow Field A's recent edit timestamp to suppress Field B's initial selection update.
+        lastSelfEditTimeMs = 0L
         _sessionResetToken.update { it + 1 }
 
         val inputType = editorInfo?.inputType ?: 0
@@ -339,13 +412,14 @@ class KeyboardController(
         myanmarNormalizer.reset()
         resetTailBuffer()
 
-        // Single bounded read per field activation to seed both buffers & auto-cap check.
-        val initialBefore = if (!sensitive && !numericOnly) {
+        // Single bounded read per field activation when an active InputConnection is attached.
+        // If IC is temporarily null, leave buffers unsynced so the first keystroke re-seeds cleanly.
+        val initialBefore = if (!sensitive && !numericOnly && hasIc) {
             inputTarget.getTextBeforeCursor(MAX_TAIL_CHARS)
         } else {
             ""
         }
-        if (!sensitive && !numericOnly) {
+        if (!sensitive && !numericOnly && hasIc) {
             seedTailBuffer(initialBefore)
             myanmarNormalizer.seedFromEditor(initialBefore)
         }
@@ -385,7 +459,13 @@ class KeyboardController(
                 supportsSticker = supportsSticker
             )
         }
-        if (!sensitive && sessionGen == inputSessionGeneration.get()) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "MagwayIme",
+                "ctrl=startInput restarting=$restarting fromView=$fromStartInputView hasIc=$hasIc sessionGen=$sessionGen"
+            )
+        }
+        if (!sensitive && hasIc && sessionGen == inputSessionGeneration.get()) {
             scope.launch(Dispatchers.IO) {
                 suggestionEngine.refreshPersonalWords()
             }
@@ -400,6 +480,7 @@ class KeyboardController(
 
     fun onWindowHidden() {
         isInputViewActive = false
+        lastSelfEditTimeMs = 0L
         inputSessionGeneration.incrementAndGet()
         cancelPendingAsyncWork()
         _sessionResetToken.update { it + 1 }
@@ -410,10 +491,34 @@ class KeyboardController(
         if (_uiState.value.pendingVisualE) {
             _uiState.update { it.copy(pendingVisualE = false) }
         }
+        if (BuildConfig.DEBUG) {
+            Log.d("MagwayIme", "ctrl=windowHidden sessionGen=${inputSessionGeneration.get()}")
+        }
+    }
+
+    fun onFinishInputView(finishingInput: Boolean) {
+        inputTarget.finishComposingText()
+        isInputViewActive = false
+        lastSelfEditTimeMs = 0L
+        if (finishingInput) {
+            onFinishInput()
+            return
+        }
+        cancelPendingAsyncWork()
+        _sessionResetToken.update { it + 1 }
+        voiceTypingManager.cancel()
+        if (BuildConfig.DEBUG) {
+            Log.d("MagwayIme", "ctrl=finishInputView restarting=true sessionGen=${inputSessionGeneration.get()}")
+        }
     }
 
     fun onFinishInput() {
+        inputTarget.finishComposingText()
+        isInputSessionOpen = false
         isInputViewActive = false
+        activeEditorSignature = null
+        lastStartInputUptimeMs = 0L
+        lastSelfEditTimeMs = 0L
         inputSessionGeneration.incrementAndGet()
         cancelPendingAsyncWork()
         _sessionResetToken.update { it + 1 }
@@ -432,6 +537,14 @@ class KeyboardController(
                 canRedo = false
             )
         }
+        if (BuildConfig.DEBUG) {
+            Log.d("MagwayIme", "ctrl=finishInput sessionGen=${inputSessionGeneration.get()}")
+        }
+    }
+
+    private fun buildEditorSignature(info: EditorInfo?): String {
+        if (info == null) return "null"
+        return "${info.packageName}|${info.fieldId}|${info.inputType}|${info.imeOptions}|${info.initialSelStart}|${info.initialSelEnd}"
     }
 
     fun onSelectionUpdated() {
@@ -1294,6 +1407,11 @@ class KeyboardController(
         var cachedBefore: String? = null
         when (state.mode) {
             KeyboardMode.MYANMAR, KeyboardMode.MON, KeyboardMode.SHAN -> {
+                if (!inputTarget.hasInputConnection()) {
+                    myanmarNormalizer.reset()
+                    resetTailBuffer()
+                    return
+                }
                 // Seed buffer ONCE after cursor jumps/field switches; fast consecutive taps
                 // perform zero getTextBeforeCursor() Binder IPC calls.
                 if (!myanmarNormalizer.isSynced) {
